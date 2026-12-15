@@ -1,0 +1,29 @@
+#version 450
+// Input: sampled BC7 UNORM image, one mip per dispatch. Output: BC1 blocks.
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=0) uniform sampler2D src;
+layout(std430,set=0,binding=1) writeonly buffer Blocks { uvec2 blocks[]; };
+layout(std430,set=0,binding=2) writeonly buffer Errors { vec2 errors[]; };
+layout(push_constant) uniform Params { uint width; uint height; } p;
+uint pack565(vec3 c){uvec3 q=uvec3(round(clamp(c,0.0,1.0)*vec3(31,63,31)));return (q.r<<11)|(q.g<<5)|q.b;}
+vec3 unpack565(uint c){return vec3((c>>11)&31u,(c>>5)&63u,c&31u)/vec3(31,63,31);}
+void main(){
+ uvec2 b=gl_GlobalInvocationID.xy;
+ uvec2 grid=(uvec2(p.width,p.height)+3u)/4u;
+ if(any(greaterThanEqual(b,grid)))return;
+ vec4 px[16]; vec3 lo=vec3(1),hi=vec3(0);float alphaError=0;
+ for(uint i=0;i<16;i++){
+  uvec2 pos=min(b*4u+uvec2(i%4u,i/4u),uvec2(p.width-1u,p.height-1u));
+  px[i]=texelFetch(src,ivec2(pos),0);
+  lo=min(lo,px[i].rgb);hi=max(hi,px[i].rgb);
+  alphaError=max(alphaError,abs(1.0-px[i].a));
+ }
+ uint a=pack565(hi),c=pack565(lo);
+ if(a<c){uint t=a;a=c;c=t;}
+ if(a==c){if(a<65535u)a++;else c--;}
+ vec3 palette[4];palette[0]=unpack565(a);palette[1]=unpack565(c);
+ palette[2]=(2.0*palette[0]+palette[1])/3.0;palette[3]=(palette[0]+2.0*palette[1])/3.0;
+ uint bits=0;float mse=0;
+ for(uint i=0;i<16;i++){float best=1e10;uint idx=0;for(uint j=0;j<4;j++){vec3 d=px[i].rgb-palette[j];float e=dot(d,d);if(e<best){best=e;idx=j;}}bits|=idx<<(2u*i);mse+=best;}
+ uint k=b.y*grid.x+b.x;blocks[k]=uvec2(a|(c<<16),bits);errors[k]=vec2(mse/48.0,alphaError);
+}

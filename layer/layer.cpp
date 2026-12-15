@@ -7,7 +7,7 @@
 #include <type_traits>
 #define EXPORT extern "C" __attribute__((visibility("default")))
 namespace {
-struct Instance { PFN_vkGetInstanceProcAddr gpa; };
+struct Instance { PFN_vkGetInstanceProcAddr gpa; VkInstance handle; };
 struct Device { PFN_vkGetDeviceProcAddr gpa; unsigned long long candidates=0, bytes=0; };
 std::mutex mutex;
 std::unordered_map<void*,Instance> instances;
@@ -27,14 +27,14 @@ EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGDPA(VkDevice,const char*);
 EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateInstance(const VkInstanceCreateInfo* c,const VkAllocationCallbacks* a,VkInstance* i){
  auto link=chain<VkLayerInstanceCreateInfo>(c->pNext,VK_LAYER_LINK_INFO);if(!link)return VK_ERROR_INITIALIZATION_FAILED;
  auto g=link->u.pLayerInfo->pfnNextGetInstanceProcAddr;auto fn=reinterpret_cast<PFN_vkCreateInstance>(g(nullptr,"vkCreateInstance"));link->u.pLayerInfo=link->u.pLayerInfo->pNext;
- auto r=fn(c,a,i);if(r==VK_SUCCESS){std::lock_guard l(mutex);instances.emplace(key(*i),Instance{g});}return r;
+ auto r=fn(c,a,i);if(r==VK_SUCCESS){std::lock_guard l(mutex);instances.emplace(key(*i),Instance{g,*i});}return r;
 }
 EXPORT VKAPI_ATTR void VKAPI_CALL nvDestroyInstance(VkInstance i,const VkAllocationCallbacks* a){
  auto k=key(i);auto g=ig(k);{std::lock_guard l(mutex);instances.erase(k);}reinterpret_cast<PFN_vkDestroyInstance>(g(i,"vkDestroyInstance"))(i,a);
 }
 EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateDevice(VkPhysicalDevice p,const VkDeviceCreateInfo* c,const VkAllocationCallbacks* a,VkDevice* d){
  auto link=chain<VkLayerDeviceCreateInfo>(c->pNext,VK_LAYER_LINK_INFO);if(!link)return VK_ERROR_INITIALIZATION_FAILED;
- auto g=link->u.pLayerInfo->pfnNextGetInstanceProcAddr;auto gd=link->u.pLayerInfo->pfnNextGetDeviceProcAddr;auto fn=reinterpret_cast<PFN_vkCreateDevice>(g(nullptr,"vkCreateDevice"));if(!fn)return VK_ERROR_INITIALIZATION_FAILED;
+ auto g=link->u.pLayerInfo->pfnNextGetInstanceProcAddr;auto gd=link->u.pLayerInfo->pfnNextGetDeviceProcAddr;VkInstance parent{};{std::lock_guard l(mutex);auto it=instances.find(key(p));if(it==instances.end())return VK_ERROR_INITIALIZATION_FAILED;parent=it->second.handle;}auto fn=reinterpret_cast<PFN_vkCreateDevice>(g(parent,"vkCreateDevice"));if(!fn)return VK_ERROR_INITIALIZATION_FAILED;
  link->u.pLayerInfo=link->u.pLayerInfo->pNext;auto r=fn(p,c,a,d);if(r==VK_SUCCESS){std::lock_guard l(mutex);devices.emplace(key(*d),Device{gd});std::fprintf(stderr,"[NeuroVRAM] observation enabled\n");}return r;
 }
 EXPORT VKAPI_ATTR void VKAPI_CALL nvDestroyDevice(VkDevice d,const VkAllocationCallbacks* a){

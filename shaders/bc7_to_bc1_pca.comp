@@ -1,0 +1,33 @@
+#version 450
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=0) uniform sampler2D src;
+layout(std430,set=0,binding=1) writeonly buffer Blocks { uvec2 blocks[]; };
+layout(std430,set=0,binding=2) writeonly buffer Errors { vec2 errors[]; };
+layout(push_constant) uniform Params { uint width; uint height; } p;
+uint pack565(vec3 c){uvec3 q=uvec3(round(clamp(c,0.0,1.0)*vec3(31,63,31)));return (q.r<<11)|(q.g<<5)|q.b;}
+vec3 unpack565(uint c){return vec3((c>>11)&31u,(c>>5)&63u,c&31u)/vec3(31,63,31);}
+void evaluate(vec3 px[16],vec3 hi,vec3 lo,inout float best,inout uvec2 result){
+ uint a=pack565(hi),b=pack565(lo);
+ if(a<b){uint t=a;a=b;b=t;}
+ if(a==b){if(a<65535u)a++;else b--;}
+ vec3 pal[4];pal[0]=unpack565(a);pal[1]=unpack565(b);pal[2]=(2.0*pal[0]+pal[1])/3.0;pal[3]=(pal[0]+2.0*pal[1])/3.0;
+ float sum=0;uint bits=0;
+ for(uint i=0;i<16;i++){float e=1e10;uint k=0;for(uint j=0;j<4;j++){vec3 d=px[i]-pal[j];float x=dot(d,d);if(x<e){e=x;k=j;}}sum+=e;bits|=k<<(2u*i);}
+ if(sum<best){best=sum;result=uvec2(a|(b<<16),bits);}
+}
+void main(){
+ uvec2 b=gl_GlobalInvocationID.xy,grid=(uvec2(p.width,p.height)+3u)/4u;
+ if(any(greaterThanEqual(b,grid)))return;
+ vec3 px[16],lo=vec3(1),hi=vec3(0),mean=vec3(0);float alpha=0;
+ for(uint i=0;i<16;i++){vec4 c=texelFetch(src,ivec2(min(b*4u+uvec2(i%4u,i/4u),uvec2(p.width-1u,p.height-1u))),0);px[i]=c.rgb;mean+=c.rgb;lo=min(lo,c.rgb);hi=max(hi,c.rgb);alpha=max(alpha,abs(1.0-c.a));}
+ mean/=16.0;float best=1e10;uvec2 result=uvec2(0);evaluate(px,hi,lo,best,result);
+ mat3 cov=mat3(0);for(int i=0;i<16;i++){vec3 d=px[i]-mean;cov+=outerProduct(d,d);}
+ vec3 axis=hi-lo;for(int i=0;i<5;i++){vec3 d=cov*axis;float l=length(d);if(l>1e-8)axis=d/l;}
+ float mn=1e10,mx=-1e10;vec3 a=mean,c=mean;
+ for(int i=0;i<16;i++){float t=dot(px[i]-mean,axis);if(t<mn){mn=t;a=px[i];}if(t>mx){mx=t;c=px[i];}}
+ evaluate(px,c,a,best,result);
+ evaluate(px,mean+axis*mx,mean+axis*mn,best,result);
+ vec3 delta=c-a;evaluate(px,c+delta*0.08,a-delta*0.08,best,result);
+ evaluate(px,c-delta*0.08,a+delta*0.08,best,result);
+ uint k=b.y*grid.x+b.x;blocks[k]=result;errors[k]=vec2(best/48.0,alpha);
+}

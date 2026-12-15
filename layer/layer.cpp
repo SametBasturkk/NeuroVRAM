@@ -8,7 +8,7 @@
 #define EXPORT extern "C" __attribute__((visibility("default")))
 namespace {
 struct Instance { PFN_vkGetInstanceProcAddr gpa; VkInstance handle; };
-struct Device { PFN_vkGetDeviceProcAddr gpa; unsigned long long candidates=0, bytes=0; };
+struct Device { PFN_vkGetDeviceProcAddr gpa; unsigned long long candidates=0, bytes=0, live=0, peak=0; std::unordered_map<VkDeviceMemory,VkDeviceSize> allocations; };
 std::mutex mutex;
 std::unordered_map<void*,Instance> instances;
 std::unordered_map<void*,Device> devices;
@@ -38,7 +38,7 @@ EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateDevice(VkPhysicalDevice p,const Vk
  link->u.pLayerInfo=link->u.pLayerInfo->pNext;auto r=fn(p,c,a,d);if(r==VK_SUCCESS){std::lock_guard l(mutex);devices.emplace(key(*d),Device{gd});std::fprintf(stderr,"[NeuroVRAM] observation enabled\n");}return r;
 }
 EXPORT VKAPI_ATTR void VKAPI_CALL nvDestroyDevice(VkDevice d,const VkAllocationCallbacks* a){
- auto k=key(d);auto g=dg(d);{std::lock_guard l(mutex);auto x=devices.at(k);std::fprintf(stderr,"[NeuroVRAM] cumulative candidates=%llu requirement bytes=%llu\n",x.candidates,x.bytes);devices.erase(k);}reinterpret_cast<PFN_vkDestroyDevice>(g(d,"vkDestroyDevice"))(d,a);
+ auto k=key(d);auto g=dg(d);{std::lock_guard l(mutex);const auto& x=devices.at(k);std::fprintf(stderr,"[NeuroVRAM] cumulative candidates=%llu requirement bytes=%llu\n",x.candidates,x.bytes);std::fprintf(stderr,"[NeuroVRAM] live allocation bytes=%llu peak allocation bytes=%llu\n",x.live,x.peak);devices.erase(k);}reinterpret_cast<PFN_vkDestroyDevice>(g(d,"vkDestroyDevice"))(d,a);
 }
 EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateImage(VkDevice d,const VkImageCreateInfo* c,const VkAllocationCallbacks* a,VkImage* i){
  auto g=dg(d);auto r=reinterpret_cast<PFN_vkCreateImage>(g(d,"vkCreateImage"))(d,c,a,i);
@@ -46,12 +46,20 @@ EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateImage(VkDevice d,const VkImageCrea
  return r;
 }
 #define MATCH(n,f) if(std::strcmp(name,n)==0)return reinterpret_cast<PFN_vkVoidFunction>(f)
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvAllocateMemory(VkDevice d,const VkMemoryAllocateInfo* c,const VkAllocationCallbacks* a,VkDeviceMemory* m){
+ auto r=reinterpret_cast<PFN_vkAllocateMemory>(dg(d)(d,"vkAllocateMemory"))(d,c,a,m);
+ if(r==VK_SUCCESS){std::lock_guard l(mutex);auto& x=devices.at(key(d));x.allocations.emplace(*m,c->allocationSize);x.live+=c->allocationSize;if(x.live>x.peak)x.peak=x.live;}return r;
+}
+EXPORT VKAPI_ATTR void VKAPI_CALL nvFreeMemory(VkDevice d,VkDeviceMemory m,const VkAllocationCallbacks* a){
+ {std::lock_guard l(mutex);auto& x=devices.at(key(d));auto it=x.allocations.find(m);if(it!=x.allocations.end()){x.live-=it->second;x.allocations.erase(it);}}
+ reinterpret_cast<PFN_vkFreeMemory>(dg(d)(d,"vkFreeMemory"))(d,m,a);
+}
 EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGDPA(VkDevice d,const char* name){
- MATCH("vkGetDeviceProcAddr",nvGDPA);if(!d)return nullptr;MATCH("vkDestroyDevice",nvDestroyDevice);MATCH("vkCreateImage",nvCreateImage);return dg(d)(d,name);
+ MATCH("vkGetDeviceProcAddr",nvGDPA);if(!d)return nullptr;MATCH("vkDestroyDevice",nvDestroyDevice);MATCH("vkCreateImage",nvCreateImage);MATCH("vkAllocateMemory",nvAllocateMemory);MATCH("vkFreeMemory",nvFreeMemory);return dg(d)(d,name);
 }
 EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGIPA(VkInstance i,const char* name){
  MATCH("vkGetInstanceProcAddr",nvGIPA);MATCH("vkCreateInstance",nvCreateInstance);if(!i)return nullptr;
- MATCH("vkGetDeviceProcAddr",nvGDPA);MATCH("vkDestroyInstance",nvDestroyInstance);MATCH("vkCreateDevice",nvCreateDevice);MATCH("vkDestroyDevice",nvDestroyDevice);MATCH("vkCreateImage",nvCreateImage);
+ MATCH("vkGetDeviceProcAddr",nvGDPA);MATCH("vkDestroyInstance",nvDestroyInstance);MATCH("vkCreateDevice",nvCreateDevice);MATCH("vkDestroyDevice",nvDestroyDevice);MATCH("vkCreateImage",nvCreateImage);MATCH("vkAllocateMemory",nvAllocateMemory);MATCH("vkFreeMemory",nvFreeMemory);
  auto g=ig(key(i));return g?g(i,name):nullptr;
 }
 EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface* v){

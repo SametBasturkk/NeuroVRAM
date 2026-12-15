@@ -1,0 +1,60 @@
+#include <vulkan/vk_layer.h>
+#include "../include/neurovram/image_candidate.hpp"
+#include <mutex>
+#include <unordered_map>
+#include <cstdio>
+#include <cstring>
+#include <type_traits>
+#define EXPORT extern "C" __attribute__((visibility("default")))
+namespace {
+struct Instance { PFN_vkGetInstanceProcAddr gpa; };
+struct Device { PFN_vkGetDeviceProcAddr gpa; unsigned long long candidates=0, bytes=0; };
+std::mutex mutex;
+std::unordered_map<void*,Instance> instances;
+std::unordered_map<void*,Device> devices;
+template<class T> void* key(T h){return *reinterpret_cast<void**>(h);}
+template<class T> T* chain(const void* p,VkLayerFunction f){
+ auto c=reinterpret_cast<const VkBaseInStructure*>(p);
+ while(c){if(c->sType==(std::is_same_v<T,VkLayerInstanceCreateInfo>?VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO:VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO)){
+ auto x=reinterpret_cast<const T*>(c);if(x->function==f)return const_cast<T*>(x);}
+ c=c->pNext;}return nullptr;
+}
+PFN_vkGetDeviceProcAddr dg(VkDevice d){std::lock_guard l(mutex);return devices.at(key(d)).gpa;}
+PFN_vkGetInstanceProcAddr ig(void* k){std::lock_guard l(mutex);auto i=instances.find(k);return i==instances.end()?nullptr:i->second.gpa;}
+}
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGIPA(VkInstance,const char*);
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGDPA(VkDevice,const char*);
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateInstance(const VkInstanceCreateInfo* c,const VkAllocationCallbacks* a,VkInstance* i){
+ auto link=chain<VkLayerInstanceCreateInfo>(c->pNext,VK_LAYER_LINK_INFO);if(!link)return VK_ERROR_INITIALIZATION_FAILED;
+ auto g=link->u.pLayerInfo->pfnNextGetInstanceProcAddr;auto fn=reinterpret_cast<PFN_vkCreateInstance>(g(nullptr,"vkCreateInstance"));link->u.pLayerInfo=link->u.pLayerInfo->pNext;
+ auto r=fn(c,a,i);if(r==VK_SUCCESS){std::lock_guard l(mutex);instances.emplace(key(*i),Instance{g});}return r;
+}
+EXPORT VKAPI_ATTR void VKAPI_CALL nvDestroyInstance(VkInstance i,const VkAllocationCallbacks* a){
+ auto k=key(i);auto g=ig(k);{std::lock_guard l(mutex);instances.erase(k);}reinterpret_cast<PFN_vkDestroyInstance>(g(i,"vkDestroyInstance"))(i,a);
+}
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateDevice(VkPhysicalDevice p,const VkDeviceCreateInfo* c,const VkAllocationCallbacks* a,VkDevice* d){
+ auto link=chain<VkLayerDeviceCreateInfo>(c->pNext,VK_LAYER_LINK_INFO);if(!link)return VK_ERROR_INITIALIZATION_FAILED;
+ auto g=link->u.pLayerInfo->pfnNextGetInstanceProcAddr;auto gd=link->u.pLayerInfo->pfnNextGetDeviceProcAddr;auto fn=reinterpret_cast<PFN_vkCreateDevice>(g(nullptr,"vkCreateDevice"));if(!fn)return VK_ERROR_INITIALIZATION_FAILED;
+ link->u.pLayerInfo=link->u.pLayerInfo->pNext;auto r=fn(p,c,a,d);if(r==VK_SUCCESS){std::lock_guard l(mutex);devices.emplace(key(*d),Device{gd});std::fprintf(stderr,"[NeuroVRAM] observation enabled\n");}return r;
+}
+EXPORT VKAPI_ATTR void VKAPI_CALL nvDestroyDevice(VkDevice d,const VkAllocationCallbacks* a){
+ auto k=key(d);auto g=dg(d);{std::lock_guard l(mutex);auto x=devices.at(k);std::fprintf(stderr,"[NeuroVRAM] cumulative candidates=%llu requirement bytes=%llu\n",x.candidates,x.bytes);devices.erase(k);}reinterpret_cast<PFN_vkDestroyDevice>(g(d,"vkDestroyDevice"))(d,a);
+}
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL nvCreateImage(VkDevice d,const VkImageCreateInfo* c,const VkAllocationCallbacks* a,VkImage* i){
+ auto g=dg(d);auto r=reinterpret_cast<PFN_vkCreateImage>(g(d,"vkCreateImage"))(d,c,a,i);
+ if(r==VK_SUCCESS && neurovram::image_candidate(*c)){VkMemoryRequirements req{};reinterpret_cast<PFN_vkGetImageMemoryRequirements>(g(d,"vkGetImageMemoryRequirements"))(d,*i,&req);std::lock_guard l(mutex);auto& x=devices.at(key(d));++x.candidates;x.bytes+=req.size;}
+ return r;
+}
+#define MATCH(n,f) if(std::strcmp(name,n)==0)return reinterpret_cast<PFN_vkVoidFunction>(f)
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGDPA(VkDevice d,const char* name){
+ MATCH("vkGetDeviceProcAddr",nvGDPA);if(!d)return nullptr;MATCH("vkDestroyDevice",nvDestroyDevice);MATCH("vkCreateImage",nvCreateImage);return dg(d)(d,name);
+}
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL nvGIPA(VkInstance i,const char* name){
+ MATCH("vkGetInstanceProcAddr",nvGIPA);MATCH("vkCreateInstance",nvCreateInstance);if(!i)return nullptr;
+ MATCH("vkGetDeviceProcAddr",nvGDPA);MATCH("vkDestroyInstance",nvDestroyInstance);MATCH("vkCreateDevice",nvCreateDevice);MATCH("vkDestroyDevice",nvDestroyDevice);MATCH("vkCreateImage",nvCreateImage);
+ auto g=ig(key(i));return g?g(i,name):nullptr;
+}
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface* v){
+ if(!v||v->loaderLayerInterfaceVersion<2)return VK_ERROR_INITIALIZATION_FAILED;
+ v->loaderLayerInterfaceVersion=2;v->pfnGetInstanceProcAddr=nvGIPA;v->pfnGetDeviceProcAddr=nvGDPA;v->pfnGetPhysicalDeviceProcAddr=nullptr;return VK_SUCCESS;
+}

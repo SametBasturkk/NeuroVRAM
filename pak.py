@@ -1,0 +1,176 @@
+"""Optional repak adapter for ordinary DDS files in unencrypted Unreal PAKs.
+
+Cooked UTexture2D assets and IoStore containers are deliberately unsupported.
+No original archive is written. Only changed DDS files enter the new overlay.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import resource
+import subprocess
+import tempfile
+
+LIMIT=128*1024*1024
+
+def safe_entry(name):
+    if (not name or name.startswith(('/', '-')) or '\\' in name or ':' in name
+            or any(ord(c)<32 or ord(c)==127 for c in name)
+            or any(part in ('','.','..') for part in name.split('/'))):
+        raise ValueError(f'unsafe PAK entry: {name!r}')
+    return PurePosixPath(name)
+
+class Repak:
+    def __init__(self, executable='repak', timeout=300):
+        self.executable=executable
+        self.timeout=timeout
+
+    def run(self,*args):
+        # Redirect to files and limit their size, rather than accumulating an
+        # unbounded untrusted archive entry in memory. Linux-only.
+        def bound():
+            cap=4*1024**3 if args[0]=='pack' else LIMIT
+            resource.setrlimit(resource.RLIMIT_FSIZE,(cap,cap))
+        with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+            completed=subprocess.run([self.executable,*map(str,args)],
+                stdout=stdout,stderr=stderr,check=False,timeout=self.timeout,
+                preexec_fn=bound)
+            if completed.returncode!=0:
+                stderr.seek(0)
+                raise RuntimeError(f'repak {args[0]} failed: {stderr.read(4096).decode(errors="replace")}')
+            stdout.seek(0)
+            data=stdout.read(LIMIT+1)
+            if len(data)>LIMIT:raise ValueError('repak output exceeds safety limit')
+            return data
+
+    def info(self,pak):
+        content=self.run('info',pak).decode('utf-8')
+        fields={}
+        for line in content.splitlines():
+            k,sep,v=line.partition(': ')
+            if sep:fields[k]=v
+        if fields.get('encrypted index')!='false':
+            raise ValueError('encrypted or unknown index status')
+        mount=fields.get('mount point','')
+        if not mount.startswith('../../../') or not mount.endswith('/'):
+            raise ValueError('unsupported mount point')
+        suffix=mount[9:].rstrip('/')
+        if suffix:safe_entry(suffix)
+        version=fields.get('version','')
+        if not re.fullmatch(r'V(?:[1-9]|10|11)(?:[AB])?',version):
+            raise ValueError(f'unsupported or unknown PAK version: {version}')
+        return mount,version
+
+    def entries(self,pak,mount):
+        names=self.run('list',pak,'--strip-prefix',mount).decode('utf-8').splitlines()
+        seen=set()
+        for name in names:
+            safe_entry(name)
+            if name.casefold() in seen:raise ValueError('duplicate or case-colliding path')
+            seen.add(name.casefold())
+        return names
+
+    def get(self,pak,mount,name):
+        safe_entry(name)
+        return self.run('get',pak,name,'--strip-prefix',mount)
+
+    def pack(self,directory,pak,mount,version):
+        self.run('pack',directory,pak,'--mount-point',mount,'--version',version)
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def fingerprint(path):
+    s=path.stat()
+    return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
+
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False):
+    from neurovram import choose
+    source=Path(source)
+    if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
+        raise ValueError('expected a regular .pak file')
+    source=source.resolve()
+    # Signed or potentially paired cooked package sets are not safe patch targets.
+    if any(source.with_suffix(ext).exists() for ext in ('.sig','.utoc','.ucas')):
+        raise ValueError('signed or IoStore-associated PAK is unsupported')
+    output=Path(output).absolute() if output else None
+    if output:
+        if output.suffix.lower()!='.pak' or output.exists() or output.is_symlink():
+            raise ValueError('output must be a new .pak file')
+        if output.resolve().is_relative_to(source.parent):
+            raise ValueError('output must be outside the source PAK directory')
+    before=fingerprint(source)
+    adapter=adapter or Repak()
+    mount,version=adapter.info(source)
+    names=adapter.entries(source,mount)
+    for name in names:safe_entry(name)
+    report={'source':str(source),'mount':mount,'version':version,
+            'entries':len(names),'dds_entries':0,'cooked_entries':0,
+            'changed':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
+            'output':None,'verified':False}
+    with tempfile.TemporaryDirectory(prefix='neurovram-pak-') as tmp:
+        staging=Path(tmp)/'staging';staging.mkdir()
+        hashes={}
+        for name in names:
+            ext=PurePosixPath(name).suffix.lower()
+            if ext in {'.uasset','.uexp','.ubulk','.uptnl'}:
+                report['cooked_entries']+=1
+            if ext!='.dds':continue
+            report['dds_entries']+=1
+            # Extraction failures abort the entire job (encrypted entry,
+            # unsupported compression, corrupt source etc.).
+            raw=adapter.get(source,mount,name)
+            try:
+                new,row=choose(raw,name,max_size,profile,allow_bc1)
+            except (ValueError,OSError,NotImplementedError) as exc:
+                report['skipped'].append({'file':name,'reason':str(exc)})
+                continue
+            if new==raw:continue
+            row.update(file=name,source_sha256=digest(raw),output_sha256=digest(new))
+            report['changed'].append(row)
+            report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
+            hashes[name]=row['output_sha256']
+            if output:
+                dest=staging.joinpath(*safe_entry(name).parts)
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(new)
+        if fingerprint(source)!=before:raise ValueError('source archive changed during inspection')
+        if not output or not hashes:return report
+        output.parent.mkdir(parents=True,exist_ok=True)
+        # Put the temporary archive on the output filesystem so the final
+        # hard link can publish it atomically without overwriting anything.
+        with tempfile.TemporaryDirectory(prefix='.neurovram-',dir=output.parent) as work:
+            candidate=Path(work)/'candidate.pak'
+            adapter.pack(staging,candidate,mount,version)
+            if adapter.info(candidate)!=(mount,version):
+                raise ValueError('output metadata mismatch')
+            if set(adapter.entries(candidate,mount))!=set(hashes):
+                raise ValueError('output entry list mismatch')
+            for name,expected in hashes.items():
+                if digest(adapter.get(candidate,mount,name))!=expected:
+                    raise ValueError(f'output entry verification failed: {name}')
+            if fingerprint(source)!=before:raise ValueError('source archive changed during build')
+            os.link(candidate,output)
+            report.update(output=str(output),verified=True)
+    return report
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('source',type=Path)
+    p.add_argument('--output-pak',type=Path,help='new overlay outside source PAK directory; default dry run')
+    p.add_argument('--repak',default='repak',help='path to trusted repak executable')
+    p.add_argument('--profile',choices=['quality','balanced','extreme'],default='balanced')
+    p.add_argument('--max-size',type=int,default=2048)
+    p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
+    a=p.parse_args(argv)
+    if a.max_size<1:p.error('max-size must be positive')
+    try:
+        result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
+            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1)
+        print(json.dumps(result,indent=2))
+        return 0
+    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+        p.exit(1,f'PAK optimization failed: {exc}\n')
+if __name__=='__main__':raise SystemExit(main())

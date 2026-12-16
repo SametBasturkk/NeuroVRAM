@@ -1,4 +1,4 @@
-# NeuroVRAM 0.2 — offline adaptive DDS optimizer
+# NeuroVRAM 0.3 — offline adaptive DDS optimizer
 
 Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Works on **loose or already exported DDS files**, not arbitrary packed game assets.
 
@@ -40,13 +40,33 @@ Existing mip levels are evaluated after bilinear reconstruction at original reso
 
 JSON-lines report includes before/after BC payload, dimensions, selected method and quality scores. Savings refer to block payload only, not measured allocation, actual GPU residency, archive size or FPS. A 4K BC7 texture with complete mips may save ~50% if converted to BC1 at equal resolution, or ~75% if its top mip is safely removed. Actual savings depend on content and game loading.
 
-## Unreal Engine 5 initial adapter
+## Unreal Engine PAK overlay prototype
+
+Install the trusted Linux release of [repak](https://github.com/trumank/repak) separately and put its executable on PATH (or use `--repak /path/to/repak`). No AES keys are accepted. Use only authorized offline modding targets.
+
+```sh
+python3 pak.py "/path/to/game/Content/Paks/example.pak"
+python3 pak.py "/path/to/game/Content/Paks/example.pak" --output-pak "$HOME/neurovram-patch_P.pak" --profile balanced --max-size 2048
+```
+
+Default is dry run. This adapter lists PAK entries and reads only standalone DDS files using repak. If requested, it creates a **separate experimental overlay** containing only modified DDS files, using the original mount point and archive version. Each generated entry is read back and SHA-256 checked; output is published only after verification. It rejects unsafe paths, case collisions, existing output, signed sidecar packages and PAKs with sibling IoStore containers. Encrypted indexes are rejected; extraction errors (including encrypted entries) abort the job. It cannot prove that all entries in an archive are unencrypted or that the game will mount an unsigned mod. It does not install anything. Place output outside the entire game directory and install only using the game's supported mod procedure.
+
+Per-entry extraction/output limit: 128 MiB; overlay size limit: 4 GiB; repak subprocess timeout: 300 seconds. These are conservative prototype limits. The report identifies the count of cooked asset entries, changed DDS paths, hashes and potential texture payload savings.
+
+**Most Unreal Engine textures are cooked UTexture2D assets, not standalone DDS. This adapter cannot optimize those yet.** Resizing or re-encoding a native cooked texture requires engine/version-specific serialization and bulk-data metadata updates. Do not rename DDS to UASSET or blindly modify bulk bytes.
+
+## UE5 IoStore inventory
 
 ```sh
 python3 neurovram.py "/path/to/BlackMythWukong" --ue5-inventory
 ```
 
-Read-only inventory recognizes Unreal package extensions, reports paired IoStore files, and lists loose cooked assets. It **does not parse package headers**, identify contained textures, decrypt, extract, modify or repack PAK/UASSET/UTOC/UCAS. Use authorized game/version-specific tooling to export DDS, then run the optimizer on that export. UE5 texture metadata must also be regenerated with compatible tools before installation. Wukong is not yet supported end-to-end.
+Reports PAK/UASSET/UBULK/UTOC/UCAS candidates, companion-file presence, and the common 144-byte UTOC header fields for supported versions (chunk counts, compression, signed/encrypted/indexed flags). This is a header probe, not a complete IoStore parser or verification tool. It does not extract/decrypt/modify or repack IoStore. Unknown or truncated headers are identified. Wukong support remains pending; its actual files have not been analyzed.
+
+References for external CLI and header layouts:
+- [repak CLI](https://github.com/trumank/repak)
+- [IoStore header structure](https://github.com/kboykboy2/TocPatcher/blob/main/Source/Unreal/IoStore.h)
+- [Unreal EIoContainerFlags](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/EIoContainerFlags)
 
 ## Tests
 
@@ -54,7 +74,7 @@ Read-only inventory recognizes Unreal package extensions, reports paired IoStore
 python3 -m unittest discover -s tests -v
 ```
 
-Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four sizes, alpha preservation, sRGB metadata, detail quality rejection, invalid DDS, protected filenames, read-only CLI, exclusive output and Unreal inventory. No real game assets or physical GPU measurements are included.
+Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four sizes, alpha preservation, sRGB metadata, detail quality rejection, invalid DDS, protected filenames, read-only CLI, exclusive output and Unreal inventory. PAK tests exercise a test-double adapter, failure/verification cases and a synthetic UTOC header. The actual PAK round-trip test runs only when repak is installed. No real game assets or physical GPU measurements are included.
 
 ## Roadmap
 - Improve quality scoring with texture semantics and learned perceptual inference.

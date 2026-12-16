@@ -4,6 +4,9 @@ Legacy cooked assets require optional UE4-DDS-Tools. IoStore is unsupported.
 No original archive is written. Only changed DDS files enter the new overlay.
 """
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import hashlib
 import json
 import os
@@ -95,7 +98,41 @@ def fingerprint(path):
     s=path.stat()
     return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None):
+def worker_count(requested=0):
+    """Auto: conservative cap for shared-memory Linux systems like BC-250."""
+    if not isinstance(requested,int) or not 0<=requested<=8:
+        raise ValueError('workers must be 0 (auto) or 1–8')
+    if requested:return requested
+    cpu=len(os.sched_getaffinity(0)) if hasattr(os,'sched_getaffinity') else (os.cpu_count() or 1)
+    try:
+        available=int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
+                           if line.startswith('MemAvailable:')))*1024
+        memory=max(1,available//(1536*1024**2))
+    except (OSError,ValueError,StopIteration,IndexError):memory=2
+    return min(4,cpu,memory)
+
+def bounded_map(fn,jobs,workers,stop):
+    """Ordered results with at most workers outstanding (including results)."""
+    if workers==1:
+        for job in jobs:yield fn(job)
+        return
+    iterator=iter(jobs)
+    with ThreadPoolExecutor(max_workers=workers,thread_name_prefix='neurovram') as pool:
+        pending=deque()
+        try:
+            for _ in range(workers):
+                try:pending.append(pool.submit(fn,next(iterator)))
+                except StopIteration:break
+            while pending:
+                future=pending.popleft()
+                yield future.result()
+                try:pending.append(pool.submit(fn,next(iterator)))
+                except StopIteration:pass
+        finally:
+            stop.set()
+            for future in pending:future.cancel()
+
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -110,8 +147,11 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             raise ValueError('output must be a new .pak file')
         if output.resolve().is_relative_to(source.parent):
             raise ValueError('output must be outside the source PAK directory')
+    workers=worker_count(workers)
+    stop=threading.Event()
+    def stopped():return stop.is_set() or bool(cancel and cancel())
     def check_cancel():
-        if cancel and cancel():raise InterruptedError('cancelled')
+        if stopped():raise InterruptedError('cancelled')
     check_cancel()
     before=fingerprint(source)
     adapter=adapter or Repak()
@@ -119,74 +159,70 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     names=adapter.entries(source,mount)
     for name in names:safe_entry(name)
     report={'source':str(source),'mount':mount,'version':version,
-            'entries':len(names),'dds_entries':0,'cooked_entries':0,'cooked_attempted':0,'cooked_verified':0,
+            'entries':len(names),'workers':workers,'dds_entries':0,'cooked_entries':0,'cooked_attempted':0,'cooked_verified':0,
             'changed':[],'unchanged':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
             'output':None,'verified':False}
     with tempfile.TemporaryDirectory(prefix='neurovram-pak-') as tmp:
         staging=Path(tmp)/'staging';staging.mkdir()
         hashes={}
+        jobs=[]
+        by_name={name.casefold():name for name in names}
+        from cooked import process_asset,COMPANIONS
         for name in names:
-            check_cancel()
             ext=PurePosixPath(name).suffix.lower()
-            if ext in {'.uasset','.uexp','.ubulk','.uptnl'}:
-                report['cooked_entries']+=1
-            if ext!='.dds':continue
+            if ext in COMPANIONS:report['cooked_entries']+=1
+            if ext!='.dds' and not (cooked_tools and ext=='.uasset'):continue
             if asset_filter and not asset_filter(name):continue
-            report['dds_entries']+=1
-            # Extraction failures abort the entire job (encrypted entry,
-            # unsupported compression, corrupt source etc.).
-            if progress:progress('Extracting and evaluating '+name)
-            raw=adapter.get(source,mount,name)
-            try:
-                new,row=choose(raw,name,max_size,profile,allow_bc1)
-            except (ValueError,OSError,NotImplementedError) as exc:
-                report['skipped'].append({'file':name,'reason':str(exc)})
-                continue
-            if new==raw:
-                report['unchanged'].append(dict(row,file=name))
-                continue
-            row.update(file=name,source_sha256=digest(raw),output_sha256=digest(new))
-            report['changed'].append(row)
-            report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
-            hashes[name]=row['output_sha256']
-            if output:
-                dest=staging.joinpath(*safe_entry(name).parts)
-                dest.parent.mkdir(parents=True,exist_ok=True)
-                dest.write_bytes(new)
-        if cooked_tools:
-            from cooked import process_asset,COMPANIONS
-            # Match sidecars by the exact package basename inside the same PAK.
-            # No cross-container guessing or edits to IoStore payloads.
-            by_name={name.casefold():name for name in names}
-            for name in names:
-                check_cancel()
-                if PurePosixPath(name).suffix.lower()!='.uasset':continue
-                if asset_filter and not asset_filter(name):continue
+            if ext=='.dds':
+                report['dds_entries']+=1
+                jobs.append((name,None))
+            else:
                 base=name[:-7]
-                members={ext:by_name[(base+ext).casefold()] for ext in COMPANIONS if (base+ext).casefold() in by_name}
+                members={e:by_name[(base+e).casefold()] for e in COMPANIONS if (base+e).casefold() in by_name}
                 report['cooked_attempted']+=1
-                if progress:progress('Cooked asset: '+name)
-                # Extraction failure aborts the archive; parse/validation failures skip asset.
-                original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
-                try:
-                    replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=cancel)
-                except InterruptedError:raise
-                except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
-                    report['skipped'].append({'file':name,'reason':str(exc)})
-                    continue
-                if replacement is None:
-                    if 'before_bytes' in row:report['unchanged'].append(row)
-                    else:report['skipped'].append(row)
-                    continue
-                report['cooked_verified']+=1
-                report['changed'].append(row)
+                jobs.append((name,members))
+        def evaluate(job):
+            name,members=job
+            check_cancel()
+            if members is None:
+                raw=adapter.get(source,mount,name)
+                try:new,row=choose(raw,name,max_size,profile,allow_bc1)
+                except (ValueError,OSError,NotImplementedError) as exc:
+                    return 'skipped',{'file':name,'reason':str(exc)},{}
+                row.update(file=name)
+                if new==raw:return 'unchanged',row,{}
+                row.update(source_sha256=digest(raw),output_sha256=digest(new))
+                return 'changed',row,{name:new}
+            # Any extraction failure aborts the whole archive, as before.
+            original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
+            try:
+                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped)
+            except InterruptedError:raise
+            except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
+                return 'skipped',{'file':name,'reason':str(exc)},{}
+            if replacement is None:return ('unchanged' if 'before_bytes' in row else 'skipped'),row,{}
+            return 'changed',row,{members[ext]:data for ext,data in replacement.items()}
+        # Workers never publish files or mutate the report. The coordinator
+        # preserves input order, validates and stages only completed groups.
+        results=bounded_map(evaluate,jobs,workers,stop)
+        try:
+            for index,(state,row,replacement) in enumerate(results,1):
+                if cancel and cancel():raise InterruptedError('cancelled')
+                report[state].append(row)
+                if progress:progress(f'[{index}/{len(jobs)}] {row["file"]}: {state}')
+                if state!='changed':continue
+                report['cooked_verified']+=int(bool(row.get('roundtrip_verified')))
                 report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
-                for ext,data in replacement.items():
-                    member=members[ext];hashes[member]=digest(data)
+                for name,data in replacement.items():
+                    hashes[name]=digest(data)
                     if output:
-                        dest=staging.joinpath(*safe_entry(member).parts)
+                        dest=staging.joinpath(*safe_entry(name).parts)
                         dest.parent.mkdir(parents=True,exist_ok=True)
                         dest.write_bytes(data)
+        finally:
+            results.close()
+        # Worker pool is fully joined; cancellation remains caller-owned.
+        stop.clear()
         if fingerprint(source)!=before:raise ValueError('source archive changed during inspection')
         if not output or not hashes:return report
         output.parent.mkdir(parents=True,exist_ok=True)
@@ -216,7 +252,9 @@ def main(argv=None):
     p.add_argument('source',type=Path)
     p.add_argument('--output-pak',type=Path,help='new overlay outside source PAK directory; default dry run')
     p.add_argument('--repak',default=None,help='path to trusted repak executable')
-    p.add_argument('--profile',choices=['quality','balanced','extreme'],default='balanced')
+    from neurovram import PROFILES
+    p.add_argument('--profile',choices=PROFILES,default='balanced')
+    p.add_argument('--workers',type=int,default=0,help='parallel texture jobs: 0 auto, 1 serial, up to 8')
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
@@ -229,7 +267,7 @@ def main(argv=None):
         script=a.cooked_tool or (bundled_cooked() if a.ue_version else None)
         cooked=CookedTools(script,a.ue_version or '') if script else None
         result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
-            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,cooked_tools=cooked)
+            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,cooked_tools=cooked,workers=a.workers)
         print(json.dumps(result,indent=2))
         return 0
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:

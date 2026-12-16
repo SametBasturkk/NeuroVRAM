@@ -16,7 +16,8 @@ class BatchTests(unittest.TestCase):
         self.fake=FakeRepak({'Textures/albedo.dds':fixture(),'asset.uasset':b'cooked'})
     def test_complete_job(self):
         events=[]
-        report=run_game(self.game,self.out,max_size=32,adapter=self.fake,notify=events.append)
+        report=run_game(self.game,self.out,max_size=32,adapter=self.fake,notify=events.append,workers=2)
+        self.assertEqual(report['workers'],2);self.assertEqual(report['packages'][0]['workers'],2)
         self.assertEqual(report['changed'],2);self.assertEqual(report['patches'],1)
         session=Path(report['output'])
         self.assertTrue((session/'patches/content_NeuroVRAM_P.pak').exists())

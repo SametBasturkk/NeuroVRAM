@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.7.0'
+VERSION='0.8.0'
 MODULES=('batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))
@@ -48,6 +48,7 @@ def build(destination):
         bindir=stage/'bin';bindir.mkdir()
         source=stage/'vendor';source.mkdir()
         for p in MODULES:shutil.copy2(ROOT/p,stage/p)
+        shutil.copytree(ROOT/'docs',stage/'docs')
         shutil.copy2(ROOT/'vendor/UPSTREAM.md',source/'UPSTREAM.md')
         shutil.copytree(ROOT/'vendor/ue4-dds-tools',source/'ue4-dds-tools',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
         # Full selected source snapshots ship with the binaries for license

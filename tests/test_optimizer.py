@@ -64,6 +64,21 @@ class Tests(unittest.TestCase):
     def test_protected(self):
         raw=fixture()
         self.assertEqual(choose(raw,'T_rock_normal.dds',32,allow_bc1=True)[0],raw)
+    def test_concatenated_semantic_names(self):
+        raw=fixture()
+        for name in ('ChairNORMALS','Metalness','CarpetTransparency','BookSpecular','ClockREFLECTION','GamesRefl','GramophoneREF2L','LampGLOW','DeskLock1Magic','EndingLogo','RippedPaintingNorm','T_Burst_M'):
+            self.assertEqual(choose(raw,name+'.dds',32,profile='maximum')[0],raw)
+    def test_metric_early_rejection(self):
+        a=Image.new('RGBA',(64,64),(0,0,0,255))
+        b=Image.new('RGBA',(64,64),(255,255,255,255))
+        self.assertIsNone(measure(a,b,min_psnr=27,exact_alpha=True))
+        self.assertIsNone(measure(a,Image.new('RGBA',(64,64),(0,0,0,0)),exact_alpha=True))
+        self.assertEqual(measure(a,a),measure(a,a,min_psnr=40,exact_alpha=True))
+    def test_maximum_keeps_exact_alpha(self):
+        a=Image.new('RGBA',(64,64),(60,130,190,255))
+        b=Image.new('RGBA',(32,32),(60,130,190,0))
+        raw=fixture(mips=2,images=[a,b])
+        self.assertEqual(choose(raw,'diffuse.dds',32,profile='maximum')[0],raw)
     def test_bad_dds(self):
         for data in [b'DDS ',fixture()[:-1],fixture()+b'0']:
             with self.assertRaises(ValueError):parse(data)

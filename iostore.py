@@ -113,7 +113,7 @@ def dds_signature(asset,tools,work):
 
 def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_filter,
                      profile='balanced',max_size=2048,progress=None,cancel=None):
-    if profile not in {'quality','balanced','extreme'} or max_size<1:raise ValueError('invalid profile or max size')
+    if profile not in {'quality','balanced','extreme','maximum'} or max_size<1:raise ValueError('invalid profile or max size')
     if not re.fullmatch(r'5\.[0-4]',version):raise ValueError('select exact UE 5.0–5.4 version')
     if not asset_filter or len(asset_filter)>200 or not asset_filter.strip() or asset_filter.startswith('-'):
         raise ValueError('provide a specific case-sensitive asset path/name filter')
@@ -232,7 +232,7 @@ def main():
     p.add_argument('--ue-version')
     p.add_argument('--asset-filter')
     p.add_argument('--max-size',type=int,default=2048)
-    p.add_argument('--profile',choices=['quality','balanced','extreme'],default='balanced')
+    p.add_argument('--profile',choices=['quality','balanced','extreme','maximum'],default='balanced')
     a=p.parse_args()
     if a.max_size<1:p.error('max-size must be positive')
     try:

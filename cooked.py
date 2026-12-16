@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -62,19 +63,35 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
         if len(exported)!=1 or exported[0].name!='texture.dds':
             return None,{'file':name,'reason':'multiple texture exports unsupported'}
         raw=exported[0].read_bytes()
-        new,row=choose(raw,name,max_size,profile,False)
-        row.update(file=name,asset_type='legacy-cooked',format_preserved=True)
-        if new==raw:return None,row
-        previous,updated=parse(raw),parse(new)
-        if previous.fmt!=updated.fmt:raise ValueError('cooked format must be preserved')
-        # First prove original can be read/re-written losslessly by serializer.
-        tools.validate(asset,original);check()
-        optimized=root/'replacement.dds';optimized.write_bytes(new)
-        tools.inject(asset,optimized,edit);check()
-        candidate=edit/'texture.uasset'
+        previous=parse(raw)
+        max_drop=None;fallbacks=0;validated=False
         expected={'texture'+ext for ext in files}
-        actual={p.name for p in edit.iterdir() if p.is_file() and not p.is_symlink()}
-        if actual!=expected or any(p.is_symlink() or not p.is_file() for p in edit.iterdir()):
+        optimized=root/'replacement.dds'
+        candidate=edit/'texture.uasset'
+        while True:
+            new,row=choose(raw,name,max_size,profile,False,max_drop=max_drop)
+            row.update(file=name,asset_type='legacy-cooked',format_preserved=True,sidecar_fallbacks=fallbacks)
+            if new==raw:
+                if fallbacks:row['reason']='no safe mip candidate preserves original sidecar set'
+                return None,row
+            updated=parse(new)
+            if previous.fmt!=updated.fmt:raise ValueError('cooked format must be preserved')
+            # First prove original can be read/re-written losslessly once.
+            if not validated:
+                tools.validate(asset,original);check();validated=True
+            optimized.write_bytes(new)
+            tools.inject(asset,optimized,edit);check()
+            actual={p.name for p in edit.iterdir() if p.is_file() and not p.is_symlink()}
+            if any(p.is_symlink() or not p.is_file() for p in edit.iterdir()):
+                raise ValueError('unsafe serializer output')
+            if actual==expected:break
+            # A deep candidate can move ALL bulk mips inline and omit .ubulk.
+            # Do not publish such an overlay (stale original bulk sidecar).
+            # Retry only a strictly shallower, still quality-gated candidate.
+            if expected-actual=={'texture.ubulk'} and not actual-expected:
+                fallbacks+=1;max_drop=row['mip_drop']-1
+                shutil.rmtree(edit);edit.mkdir();check()
+                continue
             raise ValueError('sidecar set changed; unsafe overlay')
         if any((edit/n).stat().st_size>LIMIT for n in expected):raise ValueError('output exceeds safety limit')
         tools.validate(candidate,edit);check()

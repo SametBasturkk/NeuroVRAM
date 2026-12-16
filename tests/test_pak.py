@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from pak import Repak,optimize_archive,safe_entry
+from pak import Repak,optimize_archive,safe_entry,worker_count
 from ue5 import MAGIC,probe_utoc
 from test_optimizer import fixture
 
@@ -36,6 +36,46 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(r["changed"],[])
         self.assertEqual(len(r["unchanged"]),1)
         self.assertEqual(r["unchanged"][0]["saved_bytes"],0)
+    def test_parallel_deterministic_and_bounded(self):
+        import threading,time
+        class Tracking(FakeRepak):
+            def __init__(self,entries):
+                super().__init__(entries);self.lock=threading.Lock();self.active=0;self.peak=0
+            def get(self,pak,mount,name):
+                with self.lock:
+                    self.active+=1;self.peak=max(self.peak,self.active)
+                try:
+                    time.sleep(.01)
+                    return super().get(pak,mount,name)
+                finally:
+                    with self.lock:self.active-=1
+        assets={f'Textures/albedo{i}.dds':fixture() for i in range(8)}
+        serial=optimize_archive(self.pak,adapter=FakeRepak(assets),max_size=32,workers=1)
+        parallel=Tracking(assets)
+        result=optimize_archive(self.pak,self.output,adapter=parallel,max_size=32,workers=3)
+        self.assertEqual(serial['changed'],result['changed'])
+        self.assertTrue(result['verified'])
+        self.assertGreater(parallel.peak,1);self.assertLessEqual(parallel.peak,3)
+        self.assertEqual(self.pak.read_bytes(),b'original')
+    def test_parallel_failure_no_publish(self):
+        class Failing(FakeRepak):
+            def get(self,pak,mount,name):
+                if name=='bad.dds':raise RuntimeError('bad extraction')
+                return super().get(pak,mount,name)
+        with self.assertRaisesRegex(RuntimeError,'bad extraction'):
+            optimize_archive(self.pak,self.output,adapter=Failing({'good.dds':fixture(),'bad.dds':fixture()}),max_size=32,workers=2)
+        self.assertFalse(self.output.exists())
+    def test_parallel_cancel_no_publish(self):
+        import threading
+        stop=threading.Event()
+        with self.assertRaises(InterruptedError):
+            optimize_archive(self.pak,self.output,adapter=FakeRepak({f'color{i}.dds':fixture() for i in range(5)}),
+                max_size=32,workers=2,progress=lambda _:stop.set(),cancel=stop.is_set)
+        self.assertFalse(self.output.exists())
+    def test_worker_limits(self):
+        self.assertIn(worker_count(),range(1,5))
+        for n in (-1,9):
+            with self.assertRaises(ValueError):worker_count(n)
     def test_overlay(self):
         r=optimize_archive(self.pak,self.output,adapter=self.fake,max_size=32)
         self.assertTrue(r['verified']);self.assertEqual(self.pak.read_bytes(),b'original')

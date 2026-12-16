@@ -24,14 +24,19 @@ jobs:
         run: |
           python scripts/download_random_game.py game-download --page https://ackehallgren.itch.io/whatneverwas --filename 'WhatNeverWas - Linux - v1.0.4.zip'
           echo '56ad31d1ea014b707d3521231fdd1960632af6245fc63a875f00b75973d8cdb3  game-download/WhatNeverWas - Linux - v1.0.4.zip' | sha256sum -c -
-      - name: Benchmark Quality, Balanced, Extreme
+      - name: Benchmark four profiles and parallel scaling
         run: |
           pak=$(find game-download/original -iname 'WhatNeverWas-LinuxNoEditor.pak' -print -quit)
           test -n "$pak"
-          python scripts/benchmark_game.py "$pak" benchmark-results --ue-version 4.21 --max-size 128 --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/Attic/Props/[^/]+/(?:[^/]+/)*[^/]*(?:diffuse|albedo|basecolor)[^/]*\.uasset$'
+          python scripts/benchmark_game.py "$pak" benchmark-results --ue-version 4.21 --max-size 128 --workers 4 --profiles quality balanced extreme maximum --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/Attic/Props/[^/]+/(?:[^/]+/)*[^/]*(?:diffuse|albedo|basecolor)[^/]*\.uasset$'
+          python scripts/benchmark_game.py "$pak" benchmark-serial --ue-version 4.21 --max-size 128 --workers 1 --profiles extreme --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/Attic/Props/[^/]+/(?:[^/]+/)*[^/]*(?:diffuse|albedo|basecolor)[^/]*\.uasset$'
+          python scripts/benchmark_game.py "$pak" benchmark-wide --ue-version 4.21 --max-size 64 --workers 4 --profiles extreme maximum --bulk-only --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: WhatNeverWas-benchmark-metrics
-          path: benchmark-results/*.json
+          path: |
+            benchmark-results/*.json
+            benchmark-serial/*.json
+            benchmark-wide/*.json
           if-no-files-found: warn

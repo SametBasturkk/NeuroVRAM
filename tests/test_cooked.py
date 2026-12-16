@@ -28,8 +28,24 @@ class CookedTests(unittest.TestCase):
     def test_reject_sidecar_set_change(self):
         class Missing(FakeCooked):
             def inject(self,a,t,o):super().inject(a,t,o);(o/'texture.ubulk').unlink()
+        replacement,row=process_asset('albedo.uasset',self.files,Missing(),max_size=32)
+        self.assertIsNone(replacement);self.assertEqual(row['saved_bytes'],0)
+        self.assertEqual(row['sidecar_fallbacks'],1)
+    def test_retry_shallower_preserves_bulk(self):
+        from dds import parse
+        class MissingDeep(FakeCooked):
+            def inject(self,a,t,o):
+                super().inject(a,t,o)
+                if parse(t.read_bytes()).width<32:(o/'texture.ubulk').unlink()
+        replacement,row=process_asset('albedo.uasset',self.files,MissingDeep(),max_size=8)
+        self.assertEqual(row['output_width'],32)
+        self.assertEqual(row['sidecar_fallbacks'],2)
+        self.assertTrue(row['roundtrip_verified']);self.assertEqual(set(replacement),set(self.files))
+    def test_reject_unexpected_sidecar(self):
+        class Extra(FakeCooked):
+            def inject(self,a,t,o):super().inject(a,t,o);(o/'other').write_bytes(b'bad')
         with self.assertRaisesRegex(ValueError,'sidecar set changed'):
-            process_asset('albedo.uasset',self.files,Missing(),max_size=32)
+            process_asset('albedo.uasset',self.files,Extra(),max_size=32)
     def test_reject_invalid_roundtrip(self):
         class Invalid(FakeCooked):
             def inject(self,a,t,o):super().inject(a,t,o);(o/'texture.uasset').write_bytes(a.read_bytes())

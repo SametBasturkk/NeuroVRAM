@@ -12,6 +12,8 @@ class GuiTests(unittest.TestCase):
             app.update()
             app._set_profile('quality')
             self.assertEqual(app.profile.get(),'quality')
+            app._set_profile('maximum');self.assertEqual(app.profile.get(),'maximum')
+            self.assertEqual(app.workers.get(),'0')
             app._busy(True);self.assertEqual(str(app.start['state']),'disabled')
             app._busy(False);self.assertEqual(str(app.start['state']),'normal')
             self.assertGreater(app.winfo_width(),900)

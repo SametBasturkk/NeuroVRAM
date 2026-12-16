@@ -28,22 +28,27 @@ def encode_bc1(image):
     image.convert('RGB').save(buf,format='DDS',pixel_format='DXT1')
     return parse(buf.getvalue()).levels[0]
 
-def measure(reference,candidate):
+def measure(reference,candidate,*,min_psnr=None,exact_alpha=False):
     """RGB channel-wise 8x8 local SSIM, RGB PSNR and exact alpha error.
     Compare at original size with bilinear upsampling; use bounded row tiles.
+    Optional gates return None only when a candidate cannot pass. Accepted
+    candidates still receive exact full-image metrics; defaults are unchanged.
     """
     if reference.size!=candidate.size:
         candidate=candidate.resize(reference.size,Image.Resampling.BILINEAR)
     w,h=reference.size
+    max_squared=None if min_psnr is None else 65025*10**(-min_psnr/10)*w*h*3
     squared=0.0; total=0; ssim_sum=0.0; windows=0; alpha=0
     for y in range(0,h,128):
         box=(0,y,w,min(y+128,h))
         a=np.asarray(reference.crop(box),dtype=np.float32)
         b=np.asarray(candidate.crop(box),dtype=np.float32)
         alpha=max(alpha,int(np.abs(a[:,:,3]-b[:,:,3]).max()))
+        if exact_alpha and alpha:return None
         a=a[:,:,:3];b=b[:,:,:3]
         squared+=float(np.square(a-b).sum(dtype=np.float64))
         total+=a.size
+        if max_squared is not None and squared>max_squared*(1+1e-12):return None
         ph=(-a.shape[0])%8;pw=(-w)%8
         def blocks(x):
             x=np.pad(x,((0,ph),(0,pw),(0,0)),mode='edge')

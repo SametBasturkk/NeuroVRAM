@@ -1,6 +1,6 @@
-# NeuroVRAM 0.7 — integrated distribution — offline adaptive DDS optimizer
+# NeuroVRAM 0.8 — parallel offline game texture optimizer
 
-Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Works on **loose or already exported DDS files**, not arbitrary packed game assets.
+Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 
 ## Single package for CachyOS / Arch Linux
 
@@ -27,9 +27,9 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.7.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.8.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.7.0-1-x86_64.pkg.tar.zst`.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.8.0-1-x86_64.pkg.tar.zst`.
 Only a successful workflow run means a compiled package is available. This
 environment has no Rust toolchain, so local native compilation was not verified.
 
@@ -317,3 +317,39 @@ from the payload denominator, and reported separately. Only top mip removal is
 used for cooked textures; original format and sidecars are retained. A successful
 overlay round trip does not establish game launch compatibility or physical VRAM
 savings. Real GPU/game validation must be performed separately on supported hardware.
+
+### Parallel texture processing and experimental Maximum
+
+Legacy PAK work now uses a bounded thread pool. Independent DDS/cooked
+asset groups are extracted, evaluated and verified concurrently, with a
+single ordered coordinator staging complete groups. A failure during PAK
+extraction or cancellation prevents publication of a partial overlay.
+`--workers 0` (automatic, CPU/RAM-aware, at most 4) is the default.
+`--workers 1` uses the serial path; 2–8 explicitly select concurrency.
+On the BC-250 shared-memory system start with 2–4 workers; higher values
+can increase temporary CPU-memory use. The desktop exposes the same setting.
+Loose-file and IoStore orchestration are still serial.
+
+Same-format mip candidates are evaluated deepest-first; if a candidate
+passes, smaller payloads cannot beat it within the permitted mip range.
+Exact alpha and PSNR bound checks reject impossible candidates early.
+Accepted candidates retain full-image SSIM/PSNR metrics and byte-exact
+round-trip verification. If a candidate removes the original .ubulk sidecar,
+a shallower candidate is retried until the original exact sidecar set is
+preserved, or the asset is retained unchanged. Concatenated semantic map names (e.g.
+`ChairNORMALS`, `BoxMetalness`) receive stronger protection.
+
+Maximum is opt-in and experimental: SSIM >= 0.85, PSNR >= 27 dB,
+exact alpha still required. Quality/Balanced/Extreme thresholds are unchanged.
+A target size of 64 or 128 permits deeper mip removal but is not a guarantee
+that a texture will reach that size. No cooked BC format conversion is
+attempted. Test on an offline copy before installing any patch.
+
+```sh
+python batch.py /path/to/game --output /path/to/separate-output \
+    --ue-version 4.21 --profile maximum --max-size 64 --workers 4
+```
+
+The benchmark CLI supports explicit profiles, worker counts and
+`--bulk-only` for cooked packages with .ubulk sidecars. See
+[parallel benchmark report](docs/parallel-benchmark.md) for measured results.

@@ -1,6 +1,6 @@
 """Optional repak adapter for ordinary DDS files in unencrypted Unreal PAKs.
 
-Cooked UTexture2D assets and IoStore containers are deliberately unsupported.
+Legacy cooked assets require optional UE4-DDS-Tools. IoStore is unsupported.
 No original archive is written. Only changed DDS files enter the new overlay.
 """
 import argparse
@@ -86,7 +86,7 @@ def fingerprint(path):
     s=path.stat()
     return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None,cooked_tools=None):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -110,7 +110,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     names=adapter.entries(source,mount)
     for name in names:safe_entry(name)
     report={'source':str(source),'mount':mount,'version':version,
-            'entries':len(names),'dds_entries':0,'cooked_entries':0,
+            'entries':len(names),'dds_entries':0,'cooked_entries':0,'cooked_attempted':0,'cooked_verified':0,
             'changed':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
             'output':None,'verified':False}
     with tempfile.TemporaryDirectory(prefix='neurovram-pak-') as tmp:
@@ -141,6 +141,36 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
                 dest=staging.joinpath(*safe_entry(name).parts)
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 dest.write_bytes(new)
+        if cooked_tools:
+            from cooked import process_asset,COMPANIONS
+            # Match sidecars by the exact package basename inside the same PAK.
+            # No cross-container guessing or edits to IoStore payloads.
+            by_name={name.casefold():name for name in names}
+            for name in names:
+                check_cancel()
+                if PurePosixPath(name).suffix.lower()!='.uasset':continue
+                base=name[:-7]
+                members={ext:by_name[(base+ext).casefold()] for ext in COMPANIONS if (base+ext).casefold() in by_name}
+                report['cooked_attempted']+=1
+                if progress:progress('Cooked asset: '+name)
+                # Extraction failure aborts the archive; parse/validation failures skip asset.
+                original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
+                try:
+                    replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=cancel)
+                except InterruptedError:raise
+                except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
+                    report['skipped'].append({'file':name,'reason':str(exc)})
+                    continue
+                if replacement is None:continue
+                report['cooked_verified']+=1
+                report['changed'].append(row)
+                report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
+                for ext,data in replacement.items():
+                    member=members[ext];hashes[member]=digest(data)
+                    if output:
+                        dest=staging.joinpath(*safe_entry(member).parts)
+                        dest.parent.mkdir(parents=True,exist_ok=True)
+                        dest.write_bytes(data)
         if fingerprint(source)!=before:raise ValueError('source archive changed during inspection')
         if not output or not hashes:return report
         output.parent.mkdir(parents=True,exist_ok=True)
@@ -173,11 +203,15 @@ def main(argv=None):
     p.add_argument('--profile',choices=['quality','balanced','extreme'],default='balanced')
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
+    p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
+    p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
     a=p.parse_args(argv)
     if a.max_size<1:p.error('max-size must be positive')
     try:
+        from cooked import CookedTools
+        cooked=CookedTools(a.cooked_tool,a.ue_version or '') if a.cooked_tool else None
         result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
-            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1)
+            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,cooked_tools=cooked)
         print(json.dumps(result,indent=2))
         return 0
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:

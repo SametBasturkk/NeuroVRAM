@@ -23,7 +23,10 @@ def discover(root):
     return paths
 
 def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,
-             repak='repak',adapter=None,notify=None,cancel=None):
+             repak='repak',adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None):
+    if cooked_tool and cooked_tools is None:
+        from cooked import CookedTools
+        cooked_tools=CookedTools(cooked_tool,ue_version or '')
     root=Path(source).resolve()
     if profile not in PROFILES or max_size<1:raise ValueError('Invalid optimization profile')
     if output is not None:
@@ -36,11 +39,11 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
     def stopped():
         return bool(cancel and cancel())
     assets=discover(root)
-    jobs=[p for p in assets if p.suffix.lower() in {'.pak','.dds'}]
+    jobs=[p for p in assets if p.suffix.lower() in ({'.pak','.dds','.uasset'} if cooked_tools else {'.pak','.dds'})]
     counts={ext:sum(p.suffix.lower()==ext for p in assets) for ext in {'.pak','.dds','.utoc','.ucas','.uasset','.ubulk','.uexp','.uptnl'}}
     report={'source':str(root),'output':None,'profile':profile,'max_size':max_size,
             'dry_run':out is None,'counts':counts,'packages':[],'loose':[],
-            'iostore':[],'failed':[],'changed':0,'payload_saved_bytes':0,'patches':0,
+            'iostore':[],'cooked':[],'failed':[],'changed':0,'payload_saved_bytes':0,'patches':0,
             'cooked_in_pak':0,'cancelled':False}
     if out:
         out.mkdir(parents=True,exist_ok=True)
@@ -53,8 +56,10 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         try: row=probe_utoc(toc)
         except (ValueError,OSError) as e:row={'header_error':str(e)}
         row['file']=str(toc.relative_to(root));report['iostore'].append(row)
-    if counts['.utoc'] or counts['.uasset']:
-        event(type='detail',message='IoStore / cooked assets detected; these are not editable by this version.')
+    if counts['.utoc']:
+        event(type='detail',message='IoStore detected; its assets are inventory-only.')
+    if counts['.uasset'] and not cooked_tools:
+        event(type='detail',message='Cooked assets detected; configure UE4-DDS-Tools to enable legacy texture support.')
     backend=adapter or (Repak(repak) if shutil.which(repak) else None)
     for i,path in enumerate(jobs):
         if stopped():break
@@ -65,13 +70,40 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
                 if backend is None:raise ValueError('repak not found; install it or select the executable')
                 dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session else None
                 row=optimize_archive(path,dest,adapter=backend,profile=profile,max_size=max_size,allow_bc1=allow_bc1,
-                    progress=lambda message:event(type='detail',message=message),cancel=stopped)
+                    progress=lambda message:event(type='detail',message=message),cancel=stopped,cooked_tools=cooked_tools)
                 report['packages'].append(row)
                 report['cooked_in_pak']+=row['cooked_entries']
                 report['changed']+=len(row['changed'])
                 report['payload_saved_bytes']+=row['potential_gpu_payload_saved_bytes']
                 report['patches']+=int(row['verified'])
                 event(type='detail',message=f"{label}: {row['dds_entries']} DDS, {row['cooked_entries']} cooked, {len(row['changed'])} changed")
+            elif path.suffix.lower()=='.uasset':
+                from cooked import process_asset,COMPANIONS
+                members={}
+                for ext in COMPANIONS:
+                    member=path if ext=='.uasset' else path.with_suffix(ext)
+                    if member.exists():
+                        if member.is_symlink() or not member.is_file() or member.stat().st_size>LIMIT:
+                            raise ValueError('unsafe sidecar')
+                        members[ext]=member
+                stamps={ext:fingerprint(member) for ext,member in members.items()}
+                originals={ext:member.read_bytes() for ext,member in members.items()}
+                replacement,row=process_asset(label,originals,cooked_tools,profile=profile,max_size=max_size,cancel=stopped)
+                if any(fingerprint(member)!=stamps[ext] for ext,member in members.items()):
+                    raise ValueError('source cooked asset changed')
+                if replacement:
+                    if session:
+                        # Publish complete group as a unique directory; no partial sidecar set.
+                        dest=session/'loose-cooked'/rel.parent/rel.stem
+                        dest.parent.mkdir(parents=True,exist_ok=True)
+                        with tempfile.TemporaryDirectory(prefix='.group-',dir=dest.parent) as work:
+                            stage=Path(work)/'asset';stage.mkdir()
+                            for ext,data in replacement.items():(stage/members[ext].name).write_bytes(data)
+                            if dest.exists():raise ValueError('cooked output collision')
+                            stage.rename(dest)
+                        row['output']=str(dest)
+                    report['changed']+=1;report['payload_saved_bytes']+=row['saved_bytes']
+                report['cooked'].append(row)
             else:
                 old=fingerprint(path)
                 if path.stat().st_size>LIMIT:raise ValueError('DDS exceeds safety limit')
@@ -102,9 +134,11 @@ def main():
     p.add_argument('--profile',choices=PROFILES,default='balanced')
     p.add_argument('--max-size',type=int,default=2048);p.add_argument('--allow-bc1',action='store_true')
     p.add_argument('--repak',default='repak')
+    p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
+    p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
     a=p.parse_args()
     try:
-        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,repak=a.repak)
+        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version)
     except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
     print(json.dumps(report,indent=2))
     return 2 if report['failed'] else 0

@@ -27,6 +27,7 @@ class App(tk.Tk):
         self.repak=tk.StringVar(value=shutil.which('repak') or 'repak')
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048')
         self.bc1=tk.BooleanVar(False);self.permission=tk.BooleanVar(False)
+        self.cooked_script=tk.StringVar();self.ue_version=tk.StringVar(value='')
         self.progress=tk.DoubleVar(0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
         self.messages=queue.Queue();self.stop=threading.Event();self.running=False;self.last_output=None
@@ -80,7 +81,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.4  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.5  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -108,7 +109,9 @@ class App(tk.Tk):
         auth=ttk.Checkbutton(config,text='Bu oyunun dosyalarını modifiye etme iznim var',variable=self.permission)
         auth.pack(fill='x',pady=(3,8));self.controls.append(auth)
 
-        self._label(config,'Orijinal dosyalar değiştirilmez. Cooked UE5 /\nIoStore texture’ları şimdilik atlanır.',color=MUTED,size=9,justify='left').pack(fill='x',pady=(9,0))
+        advanced=ttk.Button(config,text='Unreal cooked texture ayarları',command=self._cooked_settings)
+        advanced.pack(fill='x',pady=(5,0));self.controls.append(advanced)
+        self._label(config,'Orijinal dosyalar değiştirilmez. IoStore / Zen\ntexture’ları şimdilik atlanır.',color=MUTED,size=9,justify='left').pack(fill='x',pady=(9,0))
         actions=tk.Frame(config,bg=PANEL);actions.pack(fill='x',side='bottom')
         self.start=ttk.Button(actions,text='Optimize et ve PAK oluştur',style='Primary.TButton',command=lambda:self._start(True))
         self.start.pack(fill='x',pady=(8,7))
@@ -152,6 +155,23 @@ class App(tk.Tk):
                         activebackground='#7be8d5' if k==code else '#22354b',activeforeground=DARK if k==code else TEXT)
         self.profile_hint.configure(text=PROFILE_INFO[code])
 
+    def _cooked_settings(self):
+        dialog=tk.Toplevel(self);dialog.title('Unreal cooked texture desteği')
+        dialog.configure(bg=PANEL);dialog.transient(self);dialog.grab_set();dialog.geometry('620x260')
+        box=tk.Frame(dialog,bg=PANEL,padx=20,pady=15);box.pack(fill='both',expand=True)
+        self._label(box,'UE4-DDS-Tools (isteğe bağlı)',size=14,bold=True).pack(fill='x')
+        self._label(box,'Güvenilen src/main.py dosyası ve oyunun doğrulanmış UE sürümü.',color=MUTED).pack(fill='x',pady=(6,12))
+        line=tk.Frame(box,bg=PANEL);line.pack(fill='x')
+        ttk.Entry(line,textvariable=self.cooked_script).pack(side='left',fill='x',expand=True)
+        def select():
+            p=filedialog.askopenfilename(parent=dialog,title='UE4-DDS-Tools src/main.py')
+            if p:self.cooked_script.set(p)
+        ttk.Button(line,text='Seç',command=select).pack(side='left',padx=(7,0))
+        self._label(box,'UE sürümü (tahmin etmeyin)',color=MUTED).pack(fill='x',pady=(12,5))
+        ttk.Combobox(box,textvariable=self.ue_version,values=tuple([f'4.{i}' for i in range(28)]+[f'5.{i}' for i in range(5)]),state='readonly').pack(fill='x')
+        buttons=tk.Frame(box,bg=PANEL);buttons.pack(fill='x',pady=(13,0))
+        ttk.Button(buttons,text='Devre dışı bırak',command=lambda:(self.cooked_script.set(''),dialog.destroy())).pack(side='left')
+        ttk.Button(buttons,text='Tamam',style='Primary.TButton',command=dialog.destroy).pack(side='right')
     def _choose_dir(self,var):
         value=filedialog.askdirectory(parent=self)
         if value:var.set(value)
@@ -181,7 +201,7 @@ class App(tk.Tk):
             messagebox.showerror('Çıktı','Çıktı klasörünü seçin.');return
         config=dict(source=source,output=self.destination.get().strip() if build else None,
                     profile=self.profile.get(),max_size=int(self.size.get()),allow_bc1=self.bc1.get(),
-                    repak=self.repak.get().strip() or 'repak')
+                    repak=self.repak.get().strip() or 'repak',cooked_tool=self.cooked_script.get().strip() or None,ue_version=self.ue_version.get())
         self.stop.clear();self.last_output=None;self.open_output.configure(state='disabled')
         self._busy(True);self.progress.set(0);self.status.set('Oyun klasörü taranıyor…')
         for v in self.metrics.values():v.set('—')
@@ -225,8 +245,10 @@ class App(tk.Tk):
                 else:status=f"Tamamlandı — {r['changed']} texture, {r['patches']} patch."
                 self.status.set(status);self.detail.configure(text='Sonuçlar hazır.')
                 self._append(status)
-                if r['cooked_in_pak'] or r['counts']['.utoc']:
-                    self._append('Cooked / IoStore texture içeriği değiştirilemedi.','error')
+                if r['counts']['.utoc']:
+                    self._append('IoStore texture içeriği değiştirilemedi.','error')
+                elif r['cooked_in_pak'] and not self.cooked_script.get():
+                    self._append('Cooked texture için Unreal araç ayarlarını etkinleştirin.','error')
                 if r['output']:self._append('Rapor: '+str(Path(r['output'])/'report.json'))
             elif typ=='error':
                 self._busy(False);self.status.set('İşlem başarısız');self.detail.configure(text=e['message']);self._append(e['message'],'error')

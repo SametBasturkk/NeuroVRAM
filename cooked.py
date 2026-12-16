@@ -1,0 +1,90 @@
+"""Optional integration with UE4-DDS-Tools (legacy cooked assets, UE4/5.0–5.4)."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from dds import parse
+from neurovram import choose
+from pak import LIMIT,digest
+
+COMPANIONS=('.uasset','.uexp','.ubulk','.uptnl')
+VERSION=re.compile(r'(?:4\.(?:[0-9]|1[0-9]|2[0-7])|5\.[0-4])\Z')
+
+class CookedTools:
+    def __init__(self,script,version,timeout=180):
+        self.script=Path(script).expanduser().resolve()
+        if not self.script.is_file():raise ValueError('Select UE4-DDS-Tools src/main.py')
+        if not VERSION.fullmatch(version):raise ValueError('Provide exact supported Unreal version (4.0–4.27 or 5.0–5.4)')
+        self.version=version;self.timeout=timeout
+
+    def run(self,asset,mode,output,texture=None):
+        args=[sys.executable,str(self.script),str(asset)]
+        if texture:args.append(str(texture))
+        args+=['--mode='+mode,'--version='+self.version,'--save_folder='+str(output)]
+        if mode=='export':args+=['--export_as=dds','--skip_non_texture']
+        # Run only on temporary copies, cap single files, capture errors.
+        wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execv(sys.argv[2],sys.argv[2:])"
+        with tempfile.TemporaryFile() as log:
+            result=subprocess.run([sys.executable,'-c',wrapper,str(LIMIT),*args],
+                cwd=self.script.parent,stdout=log,stderr=subprocess.STDOUT,timeout=self.timeout)
+            if result.returncode:
+                log.seek(0,os.SEEK_END);size=log.tell();log.seek(max(0,size-2000))
+                raise ValueError(f'UE4-DDS-Tools {mode} failed: '+log.read().decode(errors='replace').strip())
+
+    def export(self,asset,output):
+        self.run(asset,'export',output)
+    def validate(self,asset,output):
+        self.run(asset,'valid',output)
+    def inject(self,asset,texture,output):
+        self.run(asset,'inject',output,texture)
+
+def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None):
+    """files: extension -> bytes. Return verified same-format asset group or no change."""
+    if '.uasset' not in files or any(e not in COMPANIONS for e in files):
+        raise ValueError('unsupported cooked asset group')
+    if any(len(b)>LIMIT for b in files.values()):raise ValueError('cooked asset exceeds safety limit')
+    # Optional streaming payloads are not yet supported reliably.
+    if '.uptnl' in files:raise ValueError('optional streaming payload unsupported')
+    def check():
+        if cancel and cancel():raise InterruptedError('cancelled')
+    check()
+    with tempfile.TemporaryDirectory(prefix='neurovram-cooked-') as work:
+        root=Path(work);original=root/'original';export=root/'export';edit=root/'edit';verify=root/'verify'
+        for d in (original,export,edit,verify):d.mkdir()
+        # Use a fixed basename so external tools never parse an untrusted path.
+        asset=original/'texture.uasset'
+        for ext,data in files.items():(original/('texture'+ext)).write_bytes(data)
+        tools.export(asset,export);check()
+        exported=list(export.glob('*.dds'))
+        if not exported:return None,{'file':name,'reason':'not a supported texture asset'}
+        if len(exported)!=1 or exported[0].name!='texture.dds':
+            return None,{'file':name,'reason':'multiple texture exports unsupported'}
+        raw=exported[0].read_bytes()
+        new,row=choose(raw,name,max_size,profile,False)
+        row.update(file=name,asset_type='legacy-cooked',format_preserved=True)
+        if new==raw:return None,row
+        previous,updated=parse(raw),parse(new)
+        if previous.fmt!=updated.fmt:raise ValueError('cooked format must be preserved')
+        # First prove original can be read/re-written losslessly by serializer.
+        tools.validate(asset,original);check()
+        optimized=root/'replacement.dds';optimized.write_bytes(new)
+        tools.inject(asset,optimized,edit);check()
+        candidate=edit/'texture.uasset'
+        expected={'texture'+ext for ext in files}
+        actual={p.name for p in edit.iterdir() if p.is_file() and not p.is_symlink()}
+        if actual!=expected or any(p.is_symlink() or not p.is_file() for p in edit.iterdir()):
+            raise ValueError('sidecar set changed; unsafe overlay')
+        if any((edit/n).stat().st_size>LIMIT for n in expected):raise ValueError('output exceeds safety limit')
+        tools.validate(candidate,edit);check()
+        tools.export(candidate,verify);check()
+        verified=list(verify.glob('*.dds'))
+        if len(verified)!=1 or verified[0].name!='texture.dds':raise ValueError('round-trip DDS export missing or ambiguous')
+        decoded=parse(verified[0].read_bytes())
+        if (decoded.fmt,decoded.width,decoded.height,decoded.levels)!=(updated.fmt,updated.width,updated.height,updated.levels):
+            raise ValueError('round-trip DDS payload mismatch')
+        replacement={ext:(edit/('texture'+ext)).read_bytes() for ext in files}
+        row.update(source_hashes={ext:digest(b) for ext,b in files.items()},
+                   output_hashes={ext:digest(b) for ext,b in replacement.items()},roundtrip_verified=True)
+        return replacement,row

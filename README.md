@@ -1,4 +1,4 @@
-# NeuroVRAM 0.4 — offline adaptive DDS optimizer
+# NeuroVRAM 0.5 — offline adaptive DDS optimizer
 
 Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Works on **loose or already exported DDS files**, not arbitrary packed game assets.
 
@@ -25,7 +25,7 @@ Output is isolated in a new `NeuroVRAM-*` directory for every build:
 - `report.json`: per-file savings, hashes, errors, and unsupported asset counts.
 
 The PAK pipeline only handles DDS entries in supported unencrypted ordinary PAK
-archives. Cooked UTexture2D and IoStore are detected but not modified. Patch
+archives. Legacy cooked UTexture2D assets can be enabled using the optional adapter below. IoStore is detected but not modified. Patch
 compatibility is game-dependent. Do not copy overlays into a game unless it
 supports this mod format. No game install, runtime injection, or driver change
 is performed.
@@ -87,7 +87,62 @@ Default is dry run. This adapter lists PAK entries and reads only standalone DDS
 
 Per-entry extraction/output limit: 128 MiB; overlay size limit: 4 GiB; repak subprocess timeout: 300 seconds. These are conservative prototype limits. The report identifies the count of cooked asset entries, changed DDS paths, hashes and potential texture payload savings.
 
-**Most Unreal Engine textures are cooked UTexture2D assets, not standalone DDS. This adapter cannot optimize those yet.** Resizing or re-encoding a native cooked texture requires engine/version-specific serialization and bulk-data metadata updates. Do not rename DDS to UASSET or blindly modify bulk bytes.
+**Most Unreal Engine textures are cooked UTexture2D assets, not standalone DDS.** Enable the legacy serializer integration below. IoStore/Zen textures remain unsupported. Do not rename DDS to UASSET or blindly modify bulk bytes.
+
+## Legacy cooked Unreal texture adapter (experimental)
+
+Install a trusted copy of [UE4-DDS-Tools](https://github.com/matyalatte/UE4-DDS-Tools)
+separately. Its documented supported formats include UE4.0–4.27 and UE5.0–5.4.
+Use the exact confirmed game engine version; do not guess. The upstream Unix
+instructions are [here](https://github.com/matyalatte/UE4-DDS-Tools/wiki/For-Unix-Systems).
+NeuroVRAM uses the Python DDS-to-DDS path only; no texconv conversion was
+needed for the tested UE5.0 sample.
+
+In the desktop UI open **Unreal cooked texture ayarları**, select the
+tool's `src/main.py` and UE version, then analyze/build normally. It is off
+by default. CLI:
+
+```sh
+python3 batch.py "/path/to/game" --output "$HOME/NeuroVRAM-output" \
+  --cooked-tool "$HOME/UE4-DDS-Tools/src/main.py" --ue-version 5.0
+```
+
+Here 5.0 is an example, not a claim about your game.
+The same options work with `pak.py`.
+
+For each supported legacy single-texture UASSET, NeuroVRAM:
+1. Copies the package group (.uasset/.uexp/.ubulk) to a temporary workspace.
+2. Exports DDS and applies the existing quality-gated mip selection.
+3. Validates original serialization, injects the same-BC-format DDS, validates
+   the result, and exports again.
+4. Compares the output DDS format, dimensions and every mip payload byte.
+5. Requires the same sidecar set; publishes complete groups only. PAK groups
+   are included in the checked overlay; loose groups are exported under
+   `loose-cooked/` for manual installation.
+
+Format changes are disabled for cooked assets even when BC1 conversion is
+enabled for ordinary DDS. Multi-texture assets, arrays/cubes, optional
+streaming sidecars, unsupported serialization, changed sidecar sets and
+assets split across PAKs may be skipped. No AES keys, Zen conversion or
+IoStore repacking. Game mount/compatibility is not validated.
+
+### Real asset validation
+
+Using UE4-DDS-Tools commit `10bf27eef8b6d3a8048bf4e226268abe07313879`
+and the upstream [Matya-Uasset-Samples](https://github.com/matyalatte/Matya-Uasset-Samples)
+commit `a7921caec72aca1d1a9cf28e488d702dceaf6f93`, UE5.0
+`T_Worm_D` (UASSET/UEXP/UBULK) was exported, optimized, injected and
+re-exported successfully. BC1 format preserved, 256×256 → 128×128,
+43,704 → 10,936 bytes (32,768 bytes saved), SSIM 0.950159,
+PSNR 35.8308 dB, exact alpha. These are texture payload bytes, not GPU
+allocation measurements. The external source and sample are not vendored.
+
+Optional integration test using local trusted copies:
+```sh
+NEUROVRAM_DDS_TOOL=/path/to/UE4-DDS-Tools/src/main.py \
+NEUROVRAM_COOKED_SAMPLE=/path/to/Matya-Uasset-Samples/5.0/T_Worm_D.uasset \
+python3 -m unittest discover -s tests -v
+```
 
 ## UE5 IoStore inventory
 

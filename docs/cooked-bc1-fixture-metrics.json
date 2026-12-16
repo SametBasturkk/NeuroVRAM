@@ -1,0 +1,81 @@
+{
+  "synthetic_pixels": true,
+  "profile": "balanced",
+  "template": "WhatNeverWas/Content/Attic/Props/Books/BookDIFFUSE",
+  "game_sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "fixture_sha256": "fba8304f6b4746a4c3cc7798199b6e5d5fa4115e27640c58c8948ce07fa59694",
+  "overlay_verified": true,
+  "elapsed_seconds": 1.4741217620000384,
+  "changed": [
+    {
+      "format": "BC3",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 349552,
+      "after_bytes": 174776,
+      "saved_bytes": 174776,
+      "output_format": "BC1",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc1",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorBC3.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "28b67ea31f8d744fe46a814c1ee8e83158c625b3529d2146c568622e426c0788",
+        ".uexp": "f77ea40e865e00af563e9e12bea5c7a4222f3b4e404fd0e15138efada0e92ea2",
+        ".ubulk": "5e21322584f3fa5abf40b97bbf84a905a33309755b83c7aa61364d2ec47c92b4"
+      },
+      "output_hashes": {
+        ".uasset": "c6a1b54e4852411dc1860585489f7c0eecb58996e6959e3a36f2dc98be8c9d65",
+        ".uexp": "c985cdab694906e8328ef2152a252991ce879b7f5afc22519f88eabf3d1d62e1",
+        ".ubulk": "347deb99a114888c72902b65ea77d244ed71e2cb8a8106fc8e2921d8c6f5a418"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BC7",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 349552,
+      "after_bytes": 174776,
+      "saved_bytes": 174776,
+      "output_format": "BC1",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc1",
+      "metrics": {
+        "ssim": 0.9990855654080709,
+        "psnr_db": 38.1308036086791,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorBC7.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "6a29c1313635144521cbc1bba363032be14c9131ac3e6cdb11bf3f22dc4b14a2",
+        ".uexp": "baabba0110d7e0decc13ac20790b52668676476cb6ac2f3b9d88299009ed3542",
+        ".ubulk": "687fee3caafd8f803efce24cb265dc5ff4665f5cdfa440075d49089752eac9d4"
+      },
+      "output_hashes": {
+        ".uasset": "e8e9d885ca5d7f16bc95a3cb87fe4a2ac9202a92e88df76c2c136fde4b1b0fbb",
+        ".uexp": "4a3b7cbd22e70a07a4b77eda1836af90f10ee3882770e070370a8d9328437cf6",
+        ".ubulk": "347deb99a114888c72902b65ea77d244ed71e2cb8a8106fc8e2921d8c6f5a418"
+      },
+      "roundtrip_verified": true
+    }
+  ]
+}

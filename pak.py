@@ -132,7 +132,7 @@ def bounded_map(fn,jobs,workers,stop):
             stop.set()
             for future in pending:future.cancel()
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -196,7 +196,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             # Any extraction failure aborts the whole archive, as before.
             original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
             try:
-                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped)
+                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1)
             except InterruptedError:raise
             except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
                 return 'skipped',{'file':name,'reason':str(exc)},{}
@@ -257,6 +257,7 @@ def main(argv=None):
     p.add_argument('--workers',type=int,default=0,help='parallel texture jobs: 0 auto, 1 serial, up to 8')
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
+    p.add_argument('--allow-cooked-bc1',action='store_true',help='experimental opaque legacy cooked color BC3/BC7 to BC1')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
     a=p.parse_args(argv)
@@ -267,7 +268,7 @@ def main(argv=None):
         script=a.cooked_tool or (bundled_cooked() if a.ue_version else None)
         cooked=CookedTools(script,a.ue_version or '') if script else None
         result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
-            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,cooked_tools=cooked,workers=a.workers)
+            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,cooked_tools=cooked,workers=a.workers)
         print(json.dumps(result,indent=2))
         return 0
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:

@@ -22,7 +22,7 @@ def discover(root):
             paths.append(path)
     return paths
 
-def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,
+def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,
              repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None,workers=0):
     from toolchain import bundled_cooked,resolve_binary
     cooked_tool=cooked_tool or (bundled_cooked() if ue_version and not cooked_tools else None)
@@ -91,7 +91,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
             elif path.suffix.lower()=='.pak':
                 if backend is None:raise ValueError('repak not found; install it or select the executable')
                 dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session else None
-                row=optimize_archive(path,dest,adapter=backend,profile=profile,max_size=max_size,allow_bc1=allow_bc1,
+                row=optimize_archive(path,dest,adapter=backend,profile=profile,max_size=max_size,allow_bc1=allow_bc1,allow_cooked_bc1=allow_cooked_bc1,
                     progress=lambda message:event(type='detail',message=message),cancel=stopped,cooked_tools=cooked_tools,workers=workers)
                 report['packages'].append(row)
                 report['cooked_in_pak']+=row['cooked_entries']
@@ -110,7 +110,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
                         members[ext]=member
                 stamps={ext:fingerprint(member) for ext,member in members.items()}
                 originals={ext:member.read_bytes() for ext,member in members.items()}
-                replacement,row=process_asset(label,originals,cooked_tools,profile=profile,max_size=max_size,cancel=stopped)
+                replacement,row=process_asset(label,originals,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1)
                 if any(fingerprint(member)!=stamps[ext] for ext,member in members.items()):
                     raise ValueError('source cooked asset changed')
                 if replacement:
@@ -157,13 +157,14 @@ def main():
     p.add_argument('--max-size',type=int,default=2048);p.add_argument('--allow-bc1',action='store_true')
     p.add_argument('--workers',type=int,default=0,help='0 auto; 1–8 parallel PAK texture jobs')
     p.add_argument('--repak')
+    p.add_argument('--allow-cooked-bc1',action='store_true',help='experimental opaque legacy cooked color BC3/BC7 to BC1')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
     p.add_argument('--retoc',help='trusted retoc executable; enables experimental IoStore processing')
     p.add_argument('--asset-filter',help='specific case-sensitive texture path/name filter for IoStore')
     a=p.parse_args()
     try:
-        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers)
+        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers)
     except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
     print(json.dumps(report,indent=2))
     return 2 if report['failed'] else 0

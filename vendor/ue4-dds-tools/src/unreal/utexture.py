@@ -474,6 +474,44 @@ class Utexture:
         self.__update_format()
         self.uasset.update_name_list(self.pixel_format_name_id, pixel_format)
 
+    def neurovram_change_to_bc1(self):
+        """Retarget only the platform format FName; never rename shared names."""
+        from .import_export import UassetName
+        asset = self.uasset
+        if (asset.is_ucas or asset.version < "4.16" or
+                len(asset.exports) != 1 or asset.get_main_class_name() != "Texture2D" or
+                not self.is_2d() or self.is_light_map or self.has_uptnl or
+                self.pixel_format not in ("PF_DXT5", "PF_BC7") or
+                not 0 <= self.pixel_format_name_id < len(asset.name_list) or
+                str(asset.name_list[self.pixel_format_name_id]) != self.pixel_format):
+            raise RuntimeError("Unsupported legacy BC1 format change")
+        target = "PF_DXT1"
+        matches = [i for i, name in enumerate(asset.name_list) if str(name) == target]
+        if len(matches) > 1:
+            raise RuntimeError("Ambiguous BC1 name")
+        if matches:
+            index = matches[0]
+        else:
+            header = asset.header
+            index = len(asset.name_list)
+            # UE5 tracks the name-map prefix referenced by exports; do not
+            # change unknown prefix layouts or historical generation metadata.
+            if hasattr(header, "referenced_names_count"):
+                if header.referenced_names_count != index:
+                    raise RuntimeError("Unsupported referenced name-map layout")
+                header.referenced_names_count += 1
+            if header.generation_data[-1] not in (0, index):
+                raise RuntimeError("Unsupported generation name count")
+            if header.generation_data[-1] == index:
+                header.generation_data[-1] += 1
+            name = UassetName()
+            name.update(target, update_hash=True)
+            asset.name_list.append(name)
+            header.inc_file_size(4 + len(target) + 1 + 4)
+        self.pixel_format_name_id = index
+        self.pixel_format = target
+        self.__update_format()
+
     def has_supported_format(self):
         return self.pixel_format in PF_TO_DXGI
 

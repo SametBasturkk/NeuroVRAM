@@ -54,6 +54,7 @@ def get_args():  # pragma: no cover
     parser.add_argument("--convert_to", default="tga", type=str,
                         help=("format for convert mode."
                               " tga, hdr, png, jpg, bmp, and DXGI formats (e.g. BC1_UNORM) are available."))
+    parser.add_argument("--neurovram_bc1", action="store_true", help="Internal: retarget a legacy Texture2D to BC1")
     parser.add_argument("--no_mipmaps", action="store_true",
                         help="force no mips to dds and uasset.")
     parser.add_argument("--force_uncompressed", action="store_true",
@@ -192,6 +193,11 @@ def inject(folder, file, args, texture_file=None):
         raise RuntimeError(f"Unsupported texture format. ({ext})")
 
     textures = asset.get_texture_list()
+    if args.neurovram_bc1:
+        if len(textures) != 1 or ext != "dds" or args.force_uncompressed or args.no_mipmaps:
+            raise RuntimeError("BC1 retarget requires exactly one DDS and texture")
+        original_names = [(str(n), getattr(n, "hash", None)) for n in asset.name_list]
+        original_props = textures[0].props
     ext_list = [ext] + TEXTURES
     if len(textures) == 1:
         if textures[0].is_empty():
@@ -263,6 +269,10 @@ def inject(folder, file, args, texture_file=None):
                     dds = DDS.load(temp_dds)
 
         # inject the DDS
+        if args.neurovram_bc1:
+            if dds.header.dxgi_format != DXGI_FORMAT.BC1_UNORM:
+                raise RuntimeError("Expected BC1 UNORM DDS")
+            tex.neurovram_change_to_bc1()
         tex.inject_dds(dds)
         if args.no_mipmaps:
             tex.remove_mipmaps()
@@ -271,6 +281,14 @@ def inject(folder, file, args, texture_file=None):
     asset.update_package_source(is_official=False)
     new_file = os.path.join(args.save_folder, file)
     asset.save(new_file)
+    if args.neurovram_bc1:
+        check = Uasset(new_file, version=args.version)
+        names = [(str(n), getattr(n, "hash", None)) for n in check.name_list]
+        texture, = check.get_texture_list()
+        if (names[:len(original_names)] != original_names or
+                texture.props != original_props or texture.pixel_format != "PF_DXT1" or
+                str(check.name_list[texture.pixel_format_name_id]) != "PF_DXT1"):
+            raise RuntimeError("BC1 metadata round-trip mismatch")
 
 
 @stdout_wrapper

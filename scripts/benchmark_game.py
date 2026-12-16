@@ -1,5 +1,6 @@
 """Benchmark real, user-supplied legacy cooked PAKs without altering originals."""
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -28,6 +29,9 @@ def summarize(report, elapsed):
     return {
         'entries': report['entries'], 'cooked_attempted': report['cooked_attempted'],
         'textures_measured': len(rows), 'textures_changed': len(changed),
+        'bc1_gate_counts': dict(Counter(r.get('bc1_gate','not_applicable') for r in rows)),
+        'converted_count': sum(r.get('format_preserved') is False for r in changed),
+        'converted_saved_bytes': sum(r['saved_bytes'] for r in changed if r.get('format_preserved') is False),
         'cooked_verified': report['cooked_verified'], 'skipped': len(report['skipped']),
         'sidecar_fallback_attempts': sum(r.get('sidecar_fallbacks',0) for r in rows),
         'before_bytes': before, 'after_bytes': after, 'saved_bytes': before-after,
@@ -50,6 +54,8 @@ def main():
     p.add_argument('--max-size', type=int, default=512)
     p.add_argument('--workers',type=int,default=0,help='0 auto; 1–8 workers')
     p.add_argument('--profiles',nargs='+',choices=PROFILES,default=['quality','balanced','extreme'])
+    p.add_argument('--allow-no-changes',action='store_true',help='accept a measured no-op when safety gates reject all candidates')
+    p.add_argument('--allow-cooked-bc1',action='store_true')
     p.add_argument('--bulk-only',action='store_true',help='only cooked assets with a .ubulk sidecar')
     p.add_argument('--asset-regex', default='.*', help='Explicit benchmark subset (all by default)')
     a = p.parse_args()
@@ -69,13 +75,14 @@ def main():
     result = {'source': pak.name, 'source_bytes': pak.stat().st_size,
               'sha256_before': original_hash, 'ue_version': a.ue_version,
               'max_size': a.max_size, 'asset_regex': a.asset_regex, 'workers':worker_count(a.workers),'bulk_only':a.bulk_only,
+              'allow_cooked_bc1':a.allow_cooked_bc1,
               'gpu_device_present': Path('/dev/dri').exists(),
               'gpu_vram_measured': False, 'game_launch_tested': False, 'profiles': {}}
     for profile in dict.fromkeys(a.profiles):
         start = time.monotonic()
         report = optimize_archive(pak, a.output / (profile+'_P.pak'), adapter=adapter,
                                   cooked_tools=tools, profile=profile, max_size=a.max_size,
-                                  asset_filter=match,workers=a.workers)
+                                  asset_filter=match,workers=a.workers,allow_cooked_bc1=a.allow_cooked_bc1)
         summary = summarize(report, time.monotonic()-start)
         if sha256(pak) != original_hash:
             raise RuntimeError('Original PAK changed')
@@ -85,7 +92,7 @@ def main():
     result['sha256_after'] = sha256(pak)
     (a.output/'summary.json').write_text(json.dumps(result, indent=2))
     print('BENCHMARK_RESULT '+json.dumps(result), flush=True)
-    if not any(v['cooked_verified'] and v['overlay_verified'] for v in result['profiles'].values()):
+    if not (a.allow_no_changes and all(v['textures_measured'] and not v['textures_changed'] for v in result['profiles'].values())) and not any(v['cooked_verified'] and v['overlay_verified'] for v in result['profiles'].values()):
         raise SystemExit('No verified cooked overlay produced; see reports')
 
 

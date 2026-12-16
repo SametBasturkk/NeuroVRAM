@@ -160,15 +160,27 @@ The same options work with `pak.py`.
 For each supported legacy single-texture UASSET, NeuroVRAM:
 1. Copies the package group (.uasset/.uexp/.ubulk) to a temporary workspace.
 2. Exports DDS and applies the existing quality-gated mip selection.
-3. Validates original serialization, injects the same-BC-format DDS, validates
+3. Validates original serialization, injects the selected DDS (same BC format by default), validates
    the result, and exports again.
 4. Compares the output DDS format, dimensions and every mip payload byte.
 5. Requires the same sidecar set; publishes complete groups only. PAK groups
    are included in the checked overlay; loose groups are exported under
    `loose-cooked/` for manual installation.
 
-Format changes are disabled for cooked assets even when BC1 conversion is
-enabled for ordinary DDS. Multi-texture assets, arrays/cubes, optional
+Format conversion is disabled by default even when ordinary DDS conversion is
+enabled. An explicit **experimental cooked BC3/BC7 → BC1** checkbox or
+`--allow-cooked-bc1` enables it for legacy single Texture2D packages only,
+using the modified bundled serializer. All original mip alpha values must be
+255; explicit color-like filenames, protected-map exclusions, and the profile's
+quality gates must pass. The serializer retains original name entries and texture
+properties, appending or reusing PF_DXT1 and updating only the platform format
+reference. Both the original and replacement must pass validation, preserve
+the same sidecars and re-export the exact DDS mip bytes. Failed conversion
+falls back to a same-format candidate when possible. Filename checks do not
+prove material semantics; inspect the result offline before installation.
+IoStore format conversion is not enabled. UE5 cooked BC conversion is not
+yet validated on a real UE5 asset.
+Multi-texture assets, arrays/cubes, optional
 streaming sidecars, unsupported serialization, changed sidecar sets and
 assets split across PAKs may be skipped. No AES keys. This legacy adapter does not itself convert Zen or repack IoStore; see the separate retoc pipeline below. Game mount/compatibility is not validated.
 
@@ -313,7 +325,7 @@ python scripts/benchmark_game.py /path/to/game.pak /separate/new-output \
 It records per-profile measured DDS payload including unchanged exported textures,
 mean SSIM and PSNR of changed textures, elapsed runtime, original SHA-256,
 and byte-verified overlay round trip. Skipped or unsupported assets are excluded
-from the payload denominator, and reported separately. Only top mip removal is
+from the payload denominator, and reported separately. By default only top mip removal is
 used for cooked textures; original format and sidecars are retained. A successful
 overlay round trip does not establish game launch compatibility or physical VRAM
 savings. Real GPU/game validation must be performed separately on supported hardware.
@@ -342,8 +354,8 @@ preserved, or the asset is retained unchanged. Concatenated semantic map names (
 Maximum is opt-in and experimental: SSIM >= 0.85, PSNR >= 27 dB,
 exact alpha still required. Quality/Balanced/Extreme thresholds are unchanged.
 A target size of 64 or 128 permits deeper mip removal but is not a guarantee
-that a texture will reach that size. No cooked BC format conversion is
-attempted. Test on an offline copy before installing any patch.
+that a texture will reach that size. Optional cooked BC conversion must be
+explicitly enabled. Test on an offline copy before installing any patch.
 
 ```sh
 python batch.py /path/to/game --output /path/to/separate-output \
@@ -353,3 +365,18 @@ python batch.py /path/to/game --output /path/to/separate-output \
 The benchmark CLI supports explicit profiles, worker counts and
 `--bulk-only` for cooked packages with .ubulk sidecars. See
 [parallel benchmark report](docs/parallel-benchmark.md) for measured results.
+
+
+### Experimental cooked BC conversion
+
+```sh
+python batch.py /path/to/game --output /path/to/separate-output \
+    --ue-version 4.21 --profile balanced --max-size 8192 --workers 4 \
+    --allow-cooked-bc1
+```
+
+With unchanged dimensions and mip count, BC3/BC7 → BC1 halves the compressed
+texture payload. Setting a lower max size also permits quality-gated mip drops.
+See [cooked BC1 benchmark](docs/cooked-bc1-benchmark.md) for the original game
+no-op result and positive synthetic-pixel tests using the real Unreal serializer
+and repak. These are offline tests, not a guarantee of game compatibility.

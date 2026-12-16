@@ -7,7 +7,8 @@ import subprocess
 import sys
 import tempfile
 from dds import parse
-from neurovram import choose
+from neurovram import choose, NON_COLOR, NON_COLOR_BASENAME
+from quality import decode
 from pak import LIMIT,digest
 
 COMPANIONS=('.uasset','.uexp','.ubulk','.uptnl')
@@ -20,10 +21,11 @@ class CookedTools:
         if not VERSION.fullmatch(version):raise ValueError('Provide exact supported Unreal version (4.0–4.27 or 5.0–5.4)')
         self.version=version;self.timeout=timeout
 
-    def run(self,asset,mode,output,texture=None):
+    def run(self,asset,mode,output,texture=None,convert_bc1=False):
         args=[sys.executable,str(self.script),str(asset)]
         if texture:args.append(str(texture))
         args+=['--mode='+mode,'--version='+self.version,'--save_folder='+str(output)]
+        if convert_bc1:args+=['--neurovram_bc1']
         if mode=='export':args+=['--export_as=dds','--skip_non_texture']
         # Run only on temporary copies, cap single files, capture errors.
         wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execv(sys.argv[2],sys.argv[2:])"
@@ -40,9 +42,11 @@ class CookedTools:
         self.run(asset,'valid',output)
     def inject(self,asset,texture,output):
         self.run(asset,'inject',output,texture)
+    def inject_bc1(self,asset,texture,output):
+        self.run(asset,'inject',output,texture,convert_bc1=True)
 
-def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None):
-    """files: extension -> bytes. Return verified same-format asset group or no change."""
+def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False):
+    """files: extension -> bytes. Return verified legacy asset group or no change."""
     if '.uasset' not in files or any(e not in COMPANIONS for e in files):
         raise ValueError('unsupported cooked asset group')
     if any(len(b)>LIMIT for b in files.values()):raise ValueError('cooked asset exceeds safety limit')
@@ -64,43 +68,72 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
             return None,{'file':name,'reason':'multiple texture exports unsupported'}
         raw=exported[0].read_bytes()
         previous=parse(raw)
-        max_drop=None;fallbacks=0;validated=False
+        # Only explicitly named color maps, and every source mip must be opaque.
+        bc1_gate='disabled'
+        if allow_cooked_bc1:
+            if previous.fmt not in {77,78,98,99}:
+                bc1_gate='not_bc3_or_bc7'
+            elif (previous.alpha_mode in {2,4} or NON_COLOR.search(name)
+                  or NON_COLOR_BASENAME.search(Path(name).stem)
+                  or re.search(r'(?:^|/)(?:widgets|hud|ui)(?:/|$)',name,re.I)
+                  or not re.search(r'diffuse|albedo|base[_ -]?colou?r|colou?r|(?:^|_)d$',Path(name).stem,re.I)):
+                bc1_gate='protected_or_unconfirmed_color'
+            elif any(decode(previous,i).getchannel('A').getextrema()!=(255,255)
+                     for i in range(len(previous.levels))):
+                bc1_gate='nonopaque_source_mip'
+            else:
+                bc1_gate='eligible'
+        eligible=bc1_gate=='eligible'
+        max_drop=None;fallbacks=0;validated=False;bc1_rejected=None
         expected={'texture'+ext for ext in files}
         optimized=root/'replacement.dds'
         candidate=edit/'texture.uasset'
         while True:
-            new,row=choose(raw,name,max_size,profile,False,max_drop=max_drop)
-            row.update(file=name,asset_type='legacy-cooked',format_preserved=True,sidecar_fallbacks=fallbacks)
+            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop)
+            updated=parse(new)
+            converted=previous.fmt!=updated.fmt
+            row.update(file=name,asset_type='legacy-cooked',format_preserved=not converted,
+                       sidecar_fallbacks=fallbacks,bc1_eligible=bc1_gate=='eligible',bc1_gate=bc1_gate)
+            if bc1_rejected:row['bc1_rejected']=bc1_rejected
             if new==raw:
                 if fallbacks:row['reason']='no safe mip candidate preserves original sidecar set'
                 return None,row
-            updated=parse(new)
-            if previous.fmt!=updated.fmt:raise ValueError('cooked format must be preserved')
-            # First prove original can be read/re-written losslessly once.
+            if converted and (not eligible or (previous.fmt,updated.fmt) not in
+                              {(77,71),(78,72),(98,71),(99,72)}):
+                raise ValueError('unsupported cooked format change')
             if not validated:
                 tools.validate(asset,original);check();validated=True
             optimized.write_bytes(new)
-            tools.inject(asset,optimized,edit);check()
-            actual={p.name for p in edit.iterdir() if p.is_file() and not p.is_symlink()}
-            if any(p.is_symlink() or not p.is_file() for p in edit.iterdir()):
-                raise ValueError('unsafe serializer output')
-            if actual==expected:break
-            # A deep candidate can move ALL bulk mips inline and omit .ubulk.
-            # Do not publish such an overlay (stale original bulk sidecar).
-            # Retry only a strictly shallower, still quality-gated candidate.
-            if expected-actual=={'texture.ubulk'} and not actual-expected:
-                fallbacks+=1;max_drop=row['mip_drop']-1
-                shutil.rmtree(edit);edit.mkdir();check()
-                continue
-            raise ValueError('sidecar set changed; unsafe overlay')
-        if any((edit/n).stat().st_size>LIMIT for n in expected):raise ValueError('output exceeds safety limit')
-        tools.validate(candidate,edit);check()
-        tools.export(candidate,verify);check()
-        verified=list(verify.glob('*.dds'))
-        if len(verified)!=1 or verified[0].name!='texture.dds':raise ValueError('round-trip DDS export missing or ambiguous')
-        decoded=parse(verified[0].read_bytes())
-        if (decoded.fmt,decoded.width,decoded.height,decoded.levels)!=(updated.fmt,updated.width,updated.height,updated.levels):
-            raise ValueError('round-trip DDS payload mismatch')
+            try:
+                if converted:tools.inject_bc1(asset,optimized,edit)
+                else:tools.inject(asset,optimized,edit)
+                check()
+                actual={p.name for p in edit.iterdir() if p.is_file() and not p.is_symlink()}
+                if any(p.is_symlink() or not p.is_file() for p in edit.iterdir()):
+                    raise ValueError('unsafe serializer output')
+                if actual!=expected:
+                    if expected-actual=={'texture.ubulk'} and not actual-expected:
+                        fallbacks+=1;max_drop=row['mip_drop']-1
+                        shutil.rmtree(edit);edit.mkdir();check()
+                        if converted and row['mip_drop']==0:
+                            eligible=False;max_drop=None;bc1_rejected='BC1 would remove bulk sidecar'
+                        continue
+                    raise ValueError('sidecar set changed; unsafe overlay')
+                if any((edit/n).stat().st_size>LIMIT for n in expected):raise ValueError('output exceeds safety limit')
+                tools.validate(candidate,edit);check()
+                tools.export(candidate,verify);check()
+                verified=list(verify.glob('*.dds'))
+                if len(verified)!=1 or verified[0].name!='texture.dds':raise ValueError('round-trip DDS export missing or ambiguous')
+                decoded=parse(verified[0].read_bytes())
+                if (decoded.fmt,decoded.width,decoded.height,decoded.levels)!=(updated.fmt,updated.width,updated.height,updated.levels):
+                    raise ValueError('round-trip DDS payload mismatch')
+                break
+            except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
+                if not converted or isinstance(exc,InterruptedError):raise
+                bc1_rejected=str(exc);eligible=False;max_drop=None
+                for directory in (edit,verify):
+                    shutil.rmtree(directory);directory.mkdir()
+                check()
         replacement={ext:(edit/('texture'+ext)).read_bytes() for ext in files}
         row.update(source_hashes={ext:digest(b) for ext,b in files.items()},
                    output_hashes={ext:digest(b) for ext,b in replacement.items()},roundtrip_verified=True)

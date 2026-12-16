@@ -1,0 +1,42 @@
+{
+  "source": "WhatNeverWas-LinuxNoEditor.pak",
+  "source_bytes": 542400919,
+  "sha256_before": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "ue_version": "4.21",
+  "max_size": 8192,
+  "asset_regex": "^WhatNeverWas/Content/",
+  "workers": 4,
+  "bulk_only": false,
+  "allow_cooked_bc1": true,
+  "gpu_device_present": false,
+  "gpu_vram_measured": false,
+  "game_launch_tested": false,
+  "profiles": {
+    "maximum": {
+      "entries": 3586,
+      "cooked_attempted": 1074,
+      "textures_measured": 247,
+      "textures_changed": 0,
+      "bc1_gate_counts": {
+        "protected_or_unconfirmed_color": 47,
+        "not_bc3_or_bc7": 178,
+        "nonopaque_source_mip": 22
+      },
+      "converted_count": 0,
+      "converted_saved_bytes": 0,
+      "cooked_verified": 0,
+      "skipped": 827,
+      "sidecar_fallback_attempts": 0,
+      "before_bytes": 89137808,
+      "after_bytes": 89137808,
+      "saved_bytes": 0,
+      "saved_percent": 0.0,
+      "mean_ssim_changed": null,
+      "mean_psnr_db_changed": null,
+      "elapsed_seconds": 46.877,
+      "overlay_verified": false,
+      "overlay_bytes": 0
+    }
+  },
+  "sha256_after": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185"
+}

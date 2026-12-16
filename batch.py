@@ -1,0 +1,111 @@
+"""Game-folder orchestration shared by CLI and desktop app."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from dds import parse
+from neurovram import choose,write_new,PROFILES
+from pak import Repak,optimize_archive,LIMIT,digest,fingerprint
+from ue5 import probe_utoc
+
+def discover(root):
+    root=Path(root).resolve()
+    if not root.is_dir():raise ValueError('Choose an existing game directory')
+    paths=[]
+    for path in sorted(root.rglob('*')):
+        if path.is_symlink() or not path.is_file():continue
+        ext=path.suffix.lower()
+        if ext in {'.pak','.dds','.utoc','.ucas','.uasset','.ubulk','.uexp','.uptnl'}:
+            if not path.resolve().is_relative_to(root):continue
+            paths.append(path)
+    return paths
+
+def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,
+             repak='repak',adapter=None,notify=None,cancel=None):
+    root=Path(source).resolve()
+    if profile not in PROFILES or max_size<1:raise ValueError('Invalid optimization profile')
+    if output is not None:
+        out=Path(output).expanduser().resolve()
+        if out==root or out.is_relative_to(root) or root.is_relative_to(out):
+            raise ValueError('Output must be separate from the game directory')
+    else:out=None
+    def event(**kwargs):
+        if notify:notify(kwargs)
+    def stopped():
+        return bool(cancel and cancel())
+    assets=discover(root)
+    jobs=[p for p in assets if p.suffix.lower() in {'.pak','.dds'}]
+    counts={ext:sum(p.suffix.lower()==ext for p in assets) for ext in {'.pak','.dds','.utoc','.ucas','.uasset','.ubulk','.uexp','.uptnl'}}
+    report={'source':str(root),'output':None,'profile':profile,'max_size':max_size,
+            'dry_run':out is None,'counts':counts,'packages':[],'loose':[],
+            'iostore':[],'failed':[],'changed':0,'payload_saved_bytes':0,'patches':0,
+            'cooked_in_pak':0,'cancelled':False}
+    if out:
+        out.mkdir(parents=True,exist_ok=True)
+        session=Path(tempfile.mkdtemp(prefix='NeuroVRAM-',dir=out))
+        report['output']=str(session)
+    else:session=None
+    event(type='inventory',counts=counts,total=len(jobs))
+    for toc in (p for p in assets if p.suffix.lower()=='.utoc'):
+        if stopped():break
+        try: row=probe_utoc(toc)
+        except (ValueError,OSError) as e:row={'header_error':str(e)}
+        row['file']=str(toc.relative_to(root));report['iostore'].append(row)
+    if counts['.utoc'] or counts['.uasset']:
+        event(type='detail',message='IoStore / cooked assets detected; these are not editable by this version.')
+    backend=adapter or (Repak(repak) if shutil.which(repak) else None)
+    for i,path in enumerate(jobs):
+        if stopped():break
+        rel=path.relative_to(root);label=str(rel)
+        event(type='progress',current=i,total=len(jobs),message='Processing '+label)
+        try:
+            if path.suffix.lower()=='.pak':
+                if backend is None:raise ValueError('repak not found; install it or select the executable')
+                dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session else None
+                row=optimize_archive(path,dest,adapter=backend,profile=profile,max_size=max_size,allow_bc1=allow_bc1,
+                    progress=lambda message:event(type='detail',message=message),cancel=stopped)
+                report['packages'].append(row)
+                report['cooked_in_pak']+=row['cooked_entries']
+                report['changed']+=len(row['changed'])
+                report['payload_saved_bytes']+=row['potential_gpu_payload_saved_bytes']
+                report['patches']+=int(row['verified'])
+                event(type='detail',message=f"{label}: {row['dds_entries']} DDS, {row['cooked_entries']} cooked, {len(row['changed'])} changed")
+            else:
+                old=fingerprint(path)
+                if path.stat().st_size>LIMIT:raise ValueError('DDS exceeds safety limit')
+                raw=path.read_bytes();new,row=choose(raw,label,max_size,profile,allow_bc1)
+                if stopped():raise InterruptedError('cancelled')
+                if fingerprint(path)!=old:raise ValueError('DDS changed during analysis')
+                row.update(file=label,source_sha256=digest(raw),output_sha256=digest(new))
+                if new!=raw:
+                    if session:
+                        dest=session/'loose-dds'/rel
+                        write_new(dest,new,session)
+                    report['changed']+=1;report['payload_saved_bytes']+=row['saved_bytes']
+                report['loose'].append(row)
+        except InterruptedError:break
+        except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
+            report['failed'].append({'file':label,'reason':str(exc)})
+            event(type='detail',message='Skipped '+label+': '+str(exc))
+        event(type='progress',current=i+1,total=len(jobs),message=label)
+        event(type='stats',changed=report['changed'],saved=report['payload_saved_bytes'],patches=report['patches'],failed=len(report['failed']))
+    report['cancelled']=stopped()
+    if session:
+        write_new(session/'report.json',(json.dumps(report,indent=2)+'\n').encode(),session)
+    return report
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('source');p.add_argument('--output')
+    p.add_argument('--profile',choices=PROFILES,default='balanced')
+    p.add_argument('--max-size',type=int,default=2048);p.add_argument('--allow-bc1',action='store_true')
+    p.add_argument('--repak',default='repak')
+    a=p.parse_args()
+    try:
+        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,repak=a.repak)
+    except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
+    print(json.dumps(report,indent=2))
+    return 2 if report['failed'] else 0
+if __name__=='__main__':raise SystemExit(main())

@@ -1,6 +1,40 @@
-# NeuroVRAM 0.3 — offline adaptive DDS optimizer
+# NeuroVRAM 0.4 — offline adaptive DDS optimizer
 
 Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Works on **loose or already exported DDS files**, not arbitrary packed game assets.
+
+## Desktop application
+
+```sh
+sudo pacman -S --needed python python-pillow python-numpy tk
+git clone https://github.com/SametBasturkk/NeuroVRAM.git
+cd NeuroVRAM
+python3 gui.py
+```
+
+Select your game directory and a separate output directory. Select the trusted
+[repak](https://github.com/trumank/repak) executable if it is not on PATH.
+Choose a quality profile, then **Yalnızca analiz et** (dry run) or
+**Optimize et ve PAK oluştur** (build). The GUI runs the batch job in a worker
+thread, reports live progress and supports cooperative cancellation between safe
+steps. The original game remains unchanged. BC1 encoding is opt-in for verified
+color textures only.
+
+Output is isolated in a new `NeuroVRAM-*` directory for every build:
+- `patches/`: verified changed-only overlay PAKs, preserving relative paths.
+- `loose-dds/`: optimized standalone DDS files (not automatically packed).
+- `report.json`: per-file savings, hashes, errors, and unsupported asset counts.
+
+The PAK pipeline only handles DDS entries in supported unencrypted ordinary PAK
+archives. Cooked UTexture2D and IoStore are detected but not modified. Patch
+compatibility is game-dependent. Do not copy overlays into a game unless it
+supports this mod format. No game install, runtime injection, or driver change
+is performed.
+
+The same folder workflow is available without a desktop:
+```sh
+python3 batch.py "/path/to/game"
+python3 batch.py "/path/to/game" --output "$HOME/NeuroVRAM-output" --profile balanced
+```
 
 ## Install and run
 
@@ -74,7 +108,7 @@ References for external CLI and header layouts:
 python3 -m unittest discover -s tests -v
 ```
 
-Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four sizes, alpha preservation, sRGB metadata, detail quality rejection, invalid DDS, protected filenames, read-only CLI, exclusive output and Unreal inventory. PAK tests exercise a test-double adapter, failure/verification cases and a synthetic UTOC header. The actual PAK round-trip test runs only when repak is installed. No real game assets or physical GPU measurements are included.
+Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four sizes, alpha preservation, sRGB metadata, detail quality rejection, invalid DDS, protected filenames, read-only CLI, exclusive output and Unreal inventory. PAK tests exercise a test-double adapter, failure/verification cases and a synthetic UTOC header. The actual PAK round-trip test runs only when repak is installed. The batch tests use synthetic assets and a PAK test double. The GUI smoke test runs only with an X11 display; it can be run using xvfb-run in CI. No real game assets or physical GPU measurements are included.
 
 ## Roadmap
 - Improve quality scoring with texture semantics and learned perceptual inference.

@@ -1,0 +1,250 @@
+"""NeuroVRAM desktop interface (Tk 8.6+, Linux)."""
+import os
+from pathlib import Path
+import queue
+import shutil
+import subprocess
+import threading
+import tkinter as tk
+from tkinter import ttk,filedialog,messagebox
+from batch import run_game
+
+BG='#0b1320'; PANEL='#121e2e'; FIELD='#0e1826'; BORDER='#26364c'
+TEXT='#eef4fa'; MUTED='#9aaec4'; ACCENT='#36d6bc'; DARK='#062e2b'; RED='#ff9b91'
+PROFILE_INFO={'quality':'SSIM ≥ 0.98 · PSNR ≥ 40 dB','balanced':'SSIM ≥ 0.95 · PSNR ≥ 35 dB','extreme':'SSIM ≥ 0.90 · PSNR ≥ 30 dB'}
+
+def readable_bytes(n):
+    for unit in ('B','KiB','MiB','GiB','TiB'):
+        if n<1024 or unit=='TiB':return f'{n:.1f} {unit}' if unit!='B' else f'{int(n)} B'
+        n/=1024
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title('NeuroVRAM — Game Texture Optimizer')
+        self.geometry('1150x760');self.minsize(990,690);self.configure(bg=BG)
+        self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
+        self.repak=tk.StringVar(value=shutil.which('repak') or 'repak')
+        self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048')
+        self.bc1=tk.BooleanVar(False);self.permission=tk.BooleanVar(False)
+        self.progress=tk.DoubleVar(0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
+        self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
+        self.messages=queue.Queue();self.stop=threading.Event();self.running=False;self.last_output=None
+        self._style();self._build();self.after(80,self._poll)
+        self.protocol('WM_DELETE_WINDOW',self._close)
+
+    def _style(self):
+        s=ttk.Style(self);s.theme_use('clam')
+        self.option_add('*Font',('DejaVu Sans',10))
+        s.configure('TEntry',fieldbackground=FIELD,foreground=TEXT,insertcolor=TEXT,bordercolor=BORDER,
+                    lightcolor=BORDER,darkcolor=BORDER,padding=9)
+        s.configure('TCombobox',fieldbackground=FIELD,foreground=TEXT,background=PANEL,
+                    bordercolor=BORDER,arrowcolor=TEXT,padding=8)
+        s.map('TCombobox',fieldbackground=[('readonly',FIELD)],foreground=[('readonly',TEXT)])
+        s.configure('TCheckbutton',background=PANEL,foreground=TEXT,focuscolor=PANEL)
+        s.map('TCheckbutton',background=[('active',PANEL)],foreground=[('disabled',MUTED)])
+        s.configure('TButton',background=FIELD,foreground=TEXT,bordercolor=BORDER,lightcolor=BORDER,
+                    darkcolor=BORDER,padding=(13,9),font=('DejaVu Sans',10,'bold'))
+        s.map('TButton',background=[('active','#22354b'),('disabled',PANEL)],foreground=[('disabled',MUTED)])
+        s.configure('Primary.TButton',background=ACCENT,foreground=DARK,bordercolor=ACCENT,lightcolor=ACCENT,darkcolor=ACCENT)
+        s.map('Primary.TButton',background=[('active','#7be8d5'),('disabled','#25423f')],foreground=[('disabled',MUTED)])
+        s.configure('Horizontal.TProgressbar',troughcolor=FIELD,background=ACCENT,bordercolor=FIELD,
+                    lightcolor=ACCENT,darkcolor=ACCENT,thickness=7)
+        self.option_add('*TCombobox*Listbox.background',FIELD)
+        self.option_add('*TCombobox*Listbox.foreground',TEXT)
+        self.option_add('*TCombobox*Listbox.selectBackground','#285b60')
+
+    def _label(self,parent,text=None,*,var=None,size=10,color=TEXT,bold=False,bg=PANEL,**kwargs):
+        return tk.Label(parent,text=text,textvariable=var,bg=bg,fg=color,anchor='w',
+                        font=('DejaVu Sans',size,'bold' if bold else 'normal'),**kwargs)
+
+    def _card(self,parent):
+        return tk.Frame(parent,bg=PANEL,highlightbackground=BORDER,highlightthickness=1,padx=18,pady=15)
+
+    def _path(self,parent,label,var,chooser):
+        self._label(parent,label,color=MUTED,bold=True,size=9).pack(fill='x',pady=(11,5))
+        line=tk.Frame(parent,bg=PANEL);line.pack(fill='x')
+        entry=ttk.Entry(line,textvariable=var);entry.pack(side='left',fill='x',expand=True)
+        button=ttk.Button(line,text='Seç',command=chooser);button.pack(side='left',padx=(7,0))
+        self.controls.extend([entry,button])
+
+    def _build(self):
+        mast=tk.Frame(self,bg=BG,padx=25,pady=17);mast.pack(fill='x')
+        logo=tk.Canvas(mast,width=46,height=46,bg=BG,highlightthickness=0)
+        logo.pack(side='left',padx=(0,12))
+        logo.create_rectangle(3,3,43,43,outline=ACCENT,width=2)
+        logo.create_rectangle(13,13,33,33,fill=ACCENT,outline='')
+        for n in (12,22,32):
+            logo.create_line(n,0,n,7,fill=ACCENT,width=2);logo.create_line(n,39,n,46,fill=ACCENT,width=2)
+            logo.create_line(0,n,7,n,fill=ACCENT,width=2);logo.create_line(39,n,46,n,fill=ACCENT,width=2)
+        header=tk.Frame(mast,bg=BG);header.pack(side='left')
+        self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
+        self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
+        self._label(mast,'v0.4  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+
+        body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
+        body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
+        config=self._card(body);config.grid(row=0,column=0,sticky='nsew',padx=(0,12))
+        self.controls=[]
+        self._label(config,'Optimizasyon ayarları',size=15,bold=True).pack(fill='x')
+        self._path(config,'OYUN KLASÖRÜ',self.sources,lambda:self._choose_dir(self.sources))
+        self._path(config,'ÇIKTI KLASÖRÜ',self.destination,lambda:self._choose_dir(self.destination))
+        self._path(config,'REPAK ÇALIŞTIRILABİLİR DOSYASI',self.repak,self._choose_repak)
+
+        self._label(config,'KALİTE PROFİLİ',color=MUTED,size=9,bold=True).pack(fill='x',pady=(16,7))
+        profiles=tk.Frame(config,bg=PANEL);profiles.pack(fill='x')
+        self.profile_buttons={}
+        for code,label in [('quality','Quality'),('balanced','Balanced'),('extreme','Extreme')]:
+            b=tk.Button(profiles,text=label,command=lambda c=code:self._set_profile(c),relief='flat',
+                        bd=0,font=('DejaVu Sans',10,'bold'),padx=8,pady=9,cursor='hand2')
+            b.pack(side='left',expand=True,fill='x',padx=(0,3));self.profile_buttons[code]=b;self.controls.append(b)
+        self.profile_hint=self._label(config,'',color=MUTED,size=9);self.profile_hint.pack(fill='x',pady=(6,0))
+        self._set_profile('balanced')
+        self._label(config,'HEDEF TEXTURE BOYUTU',color=MUTED,bold=True,size=9).pack(fill='x',pady=(15,5))
+        cb=ttk.Combobox(config,textvariable=self.size,values=('512','1024','2048','4096','8192'),state='readonly')
+        cb.pack(fill='x');self.controls.append(cb)
+        cb1=ttk.Checkbutton(config,text='BC1 dönüşümü (yalnızca doğrulanmış renk texture’ları)',variable=self.bc1)
+        cb1.pack(fill='x',pady=(13,3));self.controls.append(cb1)
+        auth=ttk.Checkbutton(config,text='Bu oyunun dosyalarını modifiye etme iznim var',variable=self.permission)
+        auth.pack(fill='x',pady=(3,8));self.controls.append(auth)
+
+        self._label(config,'Orijinal dosyalar değiştirilmez. Cooked UE5 /\nIoStore texture’ları şimdilik atlanır.',color=MUTED,size=9,justify='left').pack(fill='x',pady=(9,0))
+        actions=tk.Frame(config,bg=PANEL);actions.pack(fill='x',side='bottom')
+        self.start=ttk.Button(actions,text='Optimize et ve PAK oluştur',style='Primary.TButton',command=lambda:self._start(True))
+        self.start.pack(fill='x',pady=(8,7))
+        self.scan=ttk.Button(actions,text='Yalnızca analiz et',command=lambda:self._start(False));self.scan.pack(fill='x')
+
+        right=tk.Frame(body,bg=BG);right.grid(row=0,column=1,sticky='nsew')
+        stats=tk.Frame(right,bg=BG);stats.pack(fill='x')
+        for i,(key,label) in enumerate([('pak','PAK paketi'),('dds','Bağımsız DDS'),('saved','Texture tasarrufu'),('patches','Doğrulanmış patch')]):
+            stats.columnconfigure(i,weight=1,uniform='stat')
+            b=self._card(stats);b.grid(row=0,column=i,sticky='nsew',padx=(0,7 if i<3 else 0))
+            self._label(b,label,color=MUTED,size=9).pack(fill='x')
+            self._label(b,var=self.metrics[key],size=17,color=ACCENT if key=='saved' else TEXT,bold=True).pack(fill='x',pady=(9,0))
+        work=self._card(right);work.pack(fill='x',pady=(12,12))
+        self._label(work,'İşlem durumu',size=13,bold=True).pack(fill='x')
+        self._label(work,var=self.status,color=MUTED,wraplength=550,justify='left').pack(fill='x',pady=(8,6))
+        ttk.Progressbar(work,variable=self.progress,maximum=100).pack(fill='x')
+        self.detail=self._label(work,'Hazır',color=MUTED,size=9,wraplength=550,justify='left')
+        self.detail.pack(fill='x',pady=(8,0))
+
+        history=self._card(right);history.pack(fill='both',expand=True)
+        heading=tk.Frame(history,bg=PANEL);heading.pack(fill='x',pady=(0,8))
+        self._label(heading,'İşlem günlüğü',size=13,bold=True).pack(side='left')
+        self.open_output=ttk.Button(heading,text='Çıktıyı aç',state='disabled',command=self._open)
+        self.open_output.pack(side='right')
+        frame=tk.Frame(history,bg=FIELD);frame.pack(fill='both',expand=True)
+        self.log=tk.Text(frame,bg=FIELD,fg=TEXT,insertbackground=TEXT,relief='flat',bd=0,
+                         font=('DejaVu Sans Mono',9),padx=12,pady=10,wrap='word',state='disabled',height=8)
+        scroll=ttk.Scrollbar(frame,command=self.log.yview);self.log.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');self.log.pack(side='left',fill='both',expand=True)
+        self.log.tag_configure('muted',foreground=MUTED);self.log.tag_configure('error',foreground=RED)
+        self._append('Oyun klasörü seçildiğinde PAK ve loose DDS taraması başlayabilir.','muted')
+        foot=tk.Frame(self,bg=BG,padx=25,pady=12);foot.pack(fill='x')
+        self._label(foot,'CPU OFFLINE  •  NO RUNTIME INTEGRATION',bg=BG,color=MUTED,size=9).pack(side='left')
+        self.cancel=ttk.Button(foot,text='İptal',state='disabled',command=self._cancel)
+        self.cancel.pack(side='right')
+
+    def _set_profile(self,code):
+        self.profile.set(code)
+        for k,b in self.profile_buttons.items():
+            b.configure(bg=ACCENT if k==code else FIELD,fg=DARK if k==code else TEXT,
+                        activebackground='#7be8d5' if k==code else '#22354b',activeforeground=DARK if k==code else TEXT)
+        self.profile_hint.configure(text=PROFILE_INFO[code])
+
+    def _choose_dir(self,var):
+        value=filedialog.askdirectory(parent=self)
+        if value:var.set(value)
+
+    def _choose_repak(self):
+        value=filedialog.askopenfilename(parent=self,title='Güvenilen repak çalıştırılabilir dosyası')
+        if value:self.repak.set(value)
+
+    def _append(self,text,tag=None):
+        self.log.configure(state='normal');self.log.insert('end',text+'\n',tag or '')
+        self.log.see('end');self.log.configure(state='disabled')
+
+    def _busy(self,busy):
+        self.running=busy
+        for c in [*self.controls,self.scan,self.start]:
+            c.configure(state='disabled' if busy else 'readonly' if isinstance(c,ttk.Combobox) else 'normal')
+        self.cancel.configure(state='normal' if busy else 'disabled')
+
+    def _start(self,build):
+        if self.running:return
+        source=self.sources.get().strip()
+        if not source or not Path(source).is_dir():
+            messagebox.showerror('Oyun klasörü','Geçerli bir oyun klasörü seçin.');return
+        if build and not self.permission.get():
+            messagebox.showwarning('İzin gerekli','Yalnızca değişikliğe izin verilen offline oyunlarda patch oluşturun.');return
+        if build and not self.destination.get().strip():
+            messagebox.showerror('Çıktı','Çıktı klasörünü seçin.');return
+        config=dict(source=source,output=self.destination.get().strip() if build else None,
+                    profile=self.profile.get(),max_size=int(self.size.get()),allow_bc1=self.bc1.get(),
+                    repak=self.repak.get().strip() or 'repak')
+        self.stop.clear();self.last_output=None;self.open_output.configure(state='disabled')
+        self._busy(True);self.progress.set(0);self.status.set('Oyun klasörü taranıyor…')
+        for v in self.metrics.values():v.set('—')
+        self.log.configure(state='normal');self.log.delete('1.0','end');self.log.configure(state='disabled')
+        self._append('Başlatıldı: '+source)
+        def worker():
+            try:
+                result=run_game(**config,notify=self.messages.put,cancel=self.stop.is_set)
+                self.messages.put({'type':'done','result':result})
+            except Exception as exc:
+                self.messages.put({'type':'error','message':str(exc)})
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _poll(self):
+        # Limit work per callback to keep resize/input responsive.
+        for _ in range(100):
+            try:e=self.messages.get_nowait()
+            except queue.Empty:break
+            typ=e['type']
+            if typ=='inventory':
+                self.metrics['pak'].set(str(e['counts']['.pak']))
+                self.metrics['dds'].set(str(e['counts']['.dds']))
+                self._append(f"{e['total']} iş; {e['counts']['.utoc']} IoStore TOC bulundu.")
+            elif typ=='progress':
+                self.progress.set(100*e['current']/max(1,e['total']))
+                self.status.set(f"{e['current']} / {e['total']} · {e['message']}")
+            elif typ=='detail':
+                self.detail.configure(text=e['message']);self._append(e['message'])
+            elif typ=='stats':
+                self.metrics['saved'].set(readable_bytes(e['saved']));self.metrics['patches'].set(str(e['patches']))
+            elif typ=='done':
+                r=e['result'];self._busy(False)
+                if not r['cancelled']:self.progress.set(100)
+                self.last_output=r['output']
+                if self.last_output:self.open_output.configure(state='normal')
+                self.metrics['saved'].set(readable_bytes(r['payload_saved_bytes']))
+                self.metrics['patches'].set(str(r['patches']))
+                if r['cancelled']: status='İptal edildi (tamamlanan çıktılar korundu).'
+                elif r['failed']:status=f"Tamamlandı — {len(r['failed'])} dosya/paket atlandı veya başarısız."
+                elif not r['changed']:status='Tamamlandı — uygun optimizasyon bulunamadı.'
+                else:status=f"Tamamlandı — {r['changed']} texture, {r['patches']} patch."
+                self.status.set(status);self.detail.configure(text='Sonuçlar hazır.')
+                self._append(status)
+                if r['cooked_in_pak'] or r['counts']['.utoc']:
+                    self._append('Cooked / IoStore texture içeriği değiştirilemedi.','error')
+                if r['output']:self._append('Rapor: '+str(Path(r['output'])/'report.json'))
+            elif typ=='error':
+                self._busy(False);self.status.set('İşlem başarısız');self.detail.configure(text=e['message']);self._append(e['message'],'error')
+        self.after(80,self._poll)
+
+    def _cancel(self):
+        self.stop.set();self.cancel.configure(state='disabled');self.detail.configure(text='Mevcut güvenli adım tamamlandıktan sonra duracak.')
+
+    def _open(self):
+        if self.last_output:
+            try:subprocess.Popen(['xdg-open',self.last_output],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            except OSError as exc:messagebox.showerror('Çıktı',str(exc))
+
+    def _close(self):
+        if self.running:
+            if messagebox.askyesno('İşlem çalışıyor','İşlemi iptal edip güvenli şekilde durmasını beklemek ister misiniz?'):
+                self._cancel()
+            return
+        self.destroy()
+
+if __name__=='__main__':App().mainloop()

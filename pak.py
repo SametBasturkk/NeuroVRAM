@@ -9,7 +9,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
-import resource
+import sys
 import subprocess
 import tempfile
 
@@ -30,13 +30,13 @@ class Repak:
     def run(self,*args):
         # Redirect to files and limit their size, rather than accumulating an
         # unbounded untrusted archive entry in memory. Linux-only.
-        def bound():
-            cap=4*1024**3 if args[0]=='pack' else LIMIT
-            resource.setrlimit(resource.RLIMIT_FSIZE,(cap,cap))
+        cap=4*1024**3 if args[0]=='pack' else LIMIT
+        # Apply resource limits in a separate Python process, not preexec_fn:
+        # the desktop UI invokes this adapter from a worker thread.
+        wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execvp(sys.argv[2],sys.argv[2:])"
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-            completed=subprocess.run([self.executable,*map(str,args)],
-                stdout=stdout,stderr=stderr,check=False,timeout=self.timeout,
-                preexec_fn=bound)
+            completed=subprocess.run([sys.executable,'-c',wrapper,str(cap),self.executable,*map(str,args)],
+                stdout=stdout,stderr=stderr,check=False,timeout=self.timeout)
             if completed.returncode!=0:
                 stderr.seek(0)
                 raise RuntimeError(f'repak {args[0]} failed: {stderr.read(4096).decode(errors="replace")}')
@@ -86,7 +86,7 @@ def fingerprint(path):
     s=path.stat()
     return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -101,6 +101,9 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             raise ValueError('output must be a new .pak file')
         if output.resolve().is_relative_to(source.parent):
             raise ValueError('output must be outside the source PAK directory')
+    def check_cancel():
+        if cancel and cancel():raise InterruptedError('cancelled')
+    check_cancel()
     before=fingerprint(source)
     adapter=adapter or Repak()
     mount,version=adapter.info(source)
@@ -114,6 +117,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
         staging=Path(tmp)/'staging';staging.mkdir()
         hashes={}
         for name in names:
+            check_cancel()
             ext=PurePosixPath(name).suffix.lower()
             if ext in {'.uasset','.uexp','.ubulk','.uptnl'}:
                 report['cooked_entries']+=1
@@ -121,6 +125,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             report['dds_entries']+=1
             # Extraction failures abort the entire job (encrypted entry,
             # unsupported compression, corrupt source etc.).
+            if progress:progress('Extracting and evaluating '+name)
             raw=adapter.get(source,mount,name)
             try:
                 new,row=choose(raw,name,max_size,profile,allow_bc1)
@@ -143,15 +148,19 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
         # hard link can publish it atomically without overwriting anything.
         with tempfile.TemporaryDirectory(prefix='.neurovram-',dir=output.parent) as work:
             candidate=Path(work)/'candidate.pak'
+            check_cancel()
+            if progress:progress('Building patch '+output.name)
             adapter.pack(staging,candidate,mount,version)
             if adapter.info(candidate)!=(mount,version):
                 raise ValueError('output metadata mismatch')
             if set(adapter.entries(candidate,mount))!=set(hashes):
                 raise ValueError('output entry list mismatch')
             for name,expected in hashes.items():
+                check_cancel()
                 if digest(adapter.get(candidate,mount,name))!=expected:
                     raise ValueError(f'output entry verification failed: {name}')
             if fingerprint(source)!=before:raise ValueError('source archive changed during build')
+            check_cancel()
             os.link(candidate,output)
             report.update(output=str(output),verified=True)
     return report

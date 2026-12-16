@@ -24,3 +24,5 @@ Local modifications:
   Texconv binaries, GUI, Windows Python or external game assets bundled.
 
 Cargo build requires access to Cargo registries. No upstream git fetch needed. A produced distribution does not download those dependencies at runtime. The pinned ser-hex snapshot declares MIT OR Apache-2.0 in its Cargo manifest but has no standalone license file; see its provenance notice. Third-party source licenses are distinct from NeuroVRAM's own code.
+- The repak reader explicitly rejects UE4 V9 frozen indexes rather than
+  returning a misleading empty file index. Actual deserialization is unsupported.

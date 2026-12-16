@@ -362,6 +362,9 @@ impl Pak {
         // read footer to get index, encryption & compression info
         reader.seek(io::SeekFrom::End(-version.size()))?;
         let footer = super::footer::Footer::read(reader, version)?;
+        if footer.frozen {
+            return Err(super::Error::Other("FrozenIndex PAK is unsupported".into()));
+        }
         // read index to get all the entry info
         reader.seek(io::SeekFrom::Start(footer.index_offset))?;
         #[allow(unused_mut)]

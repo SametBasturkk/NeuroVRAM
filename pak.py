@@ -54,12 +54,20 @@ class Repak:
             if sep:fields[k]=v
         if fields.get('encrypted index')!='false':
             raise ValueError('encrypted or unknown index status')
+        version=fields.get('version','')
+        # Version 9 has a 1-byte FrozenIndex flag before 160 compression bytes.
+        # Older repak builds silently return zero entries for frozen indexes.
+        if version=='V9':
+            with Path(pak).open('rb') as stream:
+                stream.seek(-205,os.SEEK_END)
+                footer=stream.read(205)
+            if footer[:8]==b'\xe1\x12\x6f\x5a\x09\x00\x00\x00' and footer[44]==1:
+                raise ValueError('FrozenIndex PAK (V9) unsupported; no changes made')
         mount=fields.get('mount point','')
         if not mount.startswith('../../../') or not mount.endswith('/'):
             raise ValueError('unsupported mount point')
         suffix=mount[9:].rstrip('/')
         if suffix:safe_entry(suffix)
-        version=fields.get('version','')
         if not re.fullmatch(r'V(?:[1-9]|10|11)(?:[AB])?',version):
             raise ValueError(f'unsupported or unknown PAK version: {version}')
         return mount,version

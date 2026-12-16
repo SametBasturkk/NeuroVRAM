@@ -298,7 +298,10 @@ Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four size
 [Random Game](https://ue4split.itch.io/random-game); the game's
 [September 2020 source revision](https://github.com/ue4split/random_game/blob/285f4e1436fafba219211a4e4ac5f6ed18617507/RandomGame.uproject)
 specifies UE 4.25. Downloaded game files and generated overlays are not published.
-The benchmark workflow uses the previously verified bundled repak binary.
+The optional GitHub benchmark workflow builds the vendored repak and downloads
+the tested free UE4.21 game [What Never Was](https://ackehallgren.itch.io/whatneverwas).
+Frozen-index PAKs and signed/encrypted archives are rejected. See
+[real benchmark evidence](docs/real-game-benchmark.md).
 
 For your own unencrypted, unsigned legacy PAK, run:
 

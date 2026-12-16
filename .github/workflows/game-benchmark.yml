@@ -1,68 +1,37 @@
 name: Real Unreal game benchmark
+# External game hosting may rate-limit automated downloads. Keep this optional
+# rather than making unrelated commits depend on an external game server.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'scripts/benchmark_game.py'
-      - 'scripts/download_random_game.py'
-      - '.github/workflows/game-benchmark.yml'
 permissions:
   contents: read
-  actions: read
 jobs:
-  random-game:
+  what-never-was:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: NeuroVRAM-CachyOS-x86_64
-          run-id: 49899846893
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: benchmark-tools
-      - name: Prepare tools
+      - name: Prepare exact vendored source tools
         run: |
           python -m pip install -r requirements.txt requests beautifulsoup4
-          mkdir -p benchmark-tools/root
-          tar --zstd -xf benchmark-tools/*.pkg.tar.zst -C benchmark-tools/root
-          benchmark-tools/root/opt/neurovram/bin/repak --help
-      - name: Download official Linux game
-        id: random
-        continue-on-error: true
-        run: python scripts/download_random_game.py game-download
-      - name: Fallback to published UE4 Shooter Game Linux benchmark
-        if: steps.random.outcome == 'failure'
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          python scripts/build_bundle.py --output dist/NeuroVRAM
+      - name: Download official free Linux game
         run: |
-          sudo apt-get update
-          sudo apt-get install -y p7zip-full
-          curl -fL --retry 2 --max-time 600 -o shooter.7z https://github.com/cqcallaw/shootergame/releases/download/benchmark-v1.3/ShooterGameLinuxBenchmark-v1.3.7z
-          sha256sum shooter.7z
-          mkdir -p shooter-original
-          7z x -y -r shooter.7z -oshooter-original '*.pak' '*.sig' '*.utoc' '*.ucas'
-          find shooter-original -type f -printf '%s %p\n'
-
+          python scripts/download_random_game.py game-download --page https://ackehallgren.itch.io/whatneverwas --filename 'WhatNeverWas - Linux - v1.0.4.zip'
+          echo '56ad31d1ea014b707d3521231fdd1960632af6245fc63a875f00b75973d8cdb3  game-download/WhatNeverWas - Linux - v1.0.4.zip' | sha256sum -c -
       - name: Benchmark Quality, Balanced, Extreme
         run: |
-          if [ "${{ steps.random.outcome }}" = success ]; then
-            source=game-download/original
-            version=4.25
-            prefix=RandomGame
-          else
-            source=shooter-original
-            version=4.26
-            prefix=ShooterGame
-          fi
-          pak=$(find "$source" -iname '*.pak' -printf '%s %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          pak=$(find game-download/original -iname 'WhatNeverWas-LinuxNoEditor.pak' -print -quit)
           test -n "$pak"
-          python scripts/benchmark_game.py "$pak" benchmark-results --ue-version "$version" --max-size 512 --repak "$PWD/benchmark-tools/root/opt/neurovram/bin/repak" --asset-regex "$prefix/Content/"
+          python scripts/benchmark_game.py "$pak" benchmark-results --ue-version 4.21 --max-size 128 --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/Attic/Props/[^/]+/(?:[^/]+/)*[^/]*(?:diffuse|albedo|basecolor)[^/]*\.uasset$'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: RandomGame-benchmark-metrics
+          name: WhatNeverWas-benchmark-metrics
           path: benchmark-results/*.json
           if-no-files-found: warn

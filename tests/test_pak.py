@@ -67,6 +67,14 @@ class PackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):adapter.info(self.pak)
         with patch.object(adapter,'run',return_value=b'a.DDS\na.dds\n'):
             with self.assertRaises(ValueError):adapter.entries(self.pak,'../../../')
+    def test_frozen_index_fails_closed(self):
+        footer=bytearray(205)
+        struct.pack_into("<II",footer,0,0x5A6F12E1,9)
+        footer[44]=1
+        self.pak.write_bytes(footer)
+        adapter=Repak()
+        with patch.object(adapter,"run",return_value=b"mount point: \nversion: V9\nencrypted index: false\n"):
+            with self.assertRaisesRegex(ValueError,"FrozenIndex"):adapter.info(self.pak)
     def test_utoc_header(self):
         f=self.game/'game.utoc';header=bytearray(144);header[:16]=MAGIC;header[16]=5
         struct.pack_into('<9I',header,20,144,1,0,12,0,32,65536,0,1)

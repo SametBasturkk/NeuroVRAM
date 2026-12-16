@@ -1,0 +1,755 @@
+{
+  "quality": {
+    "changed": [
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 43704,
+        "saved_bytes": 131072,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9869457884245397,
+          "psnr_db": 45.97292505550197,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/TapeRecorder/LightDiffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "f03ea832b7a587167fe63e6d935342810385a4fb9d9a282b4483b5db5e5c96d5",
+          ".uexp": "02fe67b9ef6bc559dd969bcf9a53d6b7930802c73676a292af90c23d868f7947",
+          ".ubulk": "f22897c786233d03503da27e6b62a367b17bc91d55c7b053eba642d2757d658c"
+        },
+        "output_hashes": {
+          ".uasset": "3ae37702b43841c81dea9da28501ce80e59bf45aed435e9a6eb99f21d7a3d145",
+          ".uexp": "564e1871fad3ef614d78f513ddf751417b2ef8661fb51d1ddd12b1f053119763",
+          ".ubulk": "3d078bd13286488dc0d7d2205684f7597238fe467a53087c6d2e275b69e17509"
+        },
+        "roundtrip_verified": true
+      }
+    ],
+    "skipped": [
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Books/Book4DIFFUSEMaterial.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Books/DIFFUSE5_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Clock/ClockHands/HandspinnerDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/PenDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Games/GamesDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Globe/GlobeDIFFUSE.uasset",
+        "reason": "unsupported BC format"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Typewriter/Diffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      }
+    ]
+  },
+  "balanced": {
+    "changed": [
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 174776,
+        "saved_bytes": 524288,
+        "output_format": "BC1",
+        "output_width": 512,
+        "output_height": 512,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9577283417863024,
+          "psnr_db": 40.6414851047857,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/DeskDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "fdc4b0e9b0343c383a601c46568ae93432081879598bfb817a7c9c730b4eb503",
+          ".uexp": "7b77f1eec6c472f0cda48b8aa327ef9aa6f17c5a506409457db7a85e55f04556",
+          ".ubulk": "5388d5914a6d6b96101edbfddd86bc4980e537ec9a1af4bffde2be1ea19f9944"
+        },
+        "output_hashes": {
+          ".uasset": "e85a60ab76f798acd631a694da6237207ea7b31919fc6bdb4715510d8fa84f6d",
+          ".uexp": "431f511ec1f2c4f42f6adac91186235448978e0e6e37a5d4c3352d2db66ece29",
+          ".ubulk": "5d10c60ba088d54499e8b64693890fcd0ab2a061ba7f8cd554bd86e0a60f0fe2"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 43704,
+        "saved_bytes": 131072,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.961218543748449,
+          "psnr_db": 43.85460347832555,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/PictureFrame/PictureFrameDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "d6822597019b8130e6cc39723d941a7ab7f47229bc4aa8d355b8e07c55a10552",
+          ".uexp": "6f932b5d5fb485e03063492d934816f6c1c330aef7686ba7af341570e30983c7",
+          ".ubulk": "9abef133cca8151a95be304d4f3d26934a878195c4a677c4abae9190a15f4019"
+        },
+        "output_hashes": {
+          ".uasset": "0194fee4ef749852f6f50be15a1a9b4ea34b1cb703c927d4e235e0a9276f76d3",
+          ".uexp": "7a4be9dd28e19641dfadfba2a058aa6194efba574a84a1dc9862e95a0e8f9c35",
+          ".ubulk": "0eddb6c7f464c860e823e9fcd25badb84795a11fc7fc84a62fab49c824e16fe2"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 174776,
+        "saved_bytes": 524288,
+        "output_format": "BC1",
+        "output_width": 512,
+        "output_height": 512,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9688564437349972,
+          "psnr_db": 40.53083869253428,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Gramophone/GramoSkivaDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "a4e5e30a154e9a337687e891c9a70daa98f1c59a1b082c185cf6794fdcc80495",
+          ".uexp": "676330c9a53e50d03e9a110c7097e21859f258cd065b284297929900c31fd712",
+          ".ubulk": "8a9dfaafa73cd9f629b15e828d7da913945513fb77bd59031d367f6ba41def25"
+        },
+        "output_hashes": {
+          ".uasset": "d44ffa9c20adcf7558f05f5d043961746a48fdd18f3483594a9103d45694a8ba",
+          ".uexp": "3f2a9f7d282647abccbe4cf31ffcaa9d27bf0219e9fef81aaca0e4d26fb91bcb",
+          ".ubulk": "ba40212d66b8429dfd6e6acefdf8d9e2bcda8ad9e7917cc8db5f4c71b59a58ca"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 43704,
+        "saved_bytes": 131072,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9829837547028243,
+          "psnr_db": 39.324058084826014,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Lamp/LampDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "0a5a0d4a5040fedf81193d71b3e4f68edffa48193eba7ff4ccd54cd3c036139c",
+          ".uexp": "8d2fd842ca88abea36d804b43fd211ac2c19c68fbe1f229c99e449ce96303faa",
+          ".ubulk": "f3899df33659cd1ee37fc2c7d5a24b9ae275d275897c1fea40b3700d9aaa63b4"
+        },
+        "output_hashes": {
+          ".uasset": "c0f03137ef7b8134b9cb8896015d8d183e3d1667a1b3b392a46fe417b115d350",
+          ".uexp": "5ad1c34690a6f217adab660ab5de615f20f27958bd3164fe8153ceabe8907749",
+          ".ubulk": "3abedf9f4fd42bb6acbb30f30fc83a2dc2a443905513fcfbd55efb78935603f4"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 10936,
+        "saved_bytes": 163840,
+        "output_format": "BC1",
+        "output_width": 128,
+        "output_height": 128,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9732250649055155,
+          "psnr_db": 42.488087798201036,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/TapeRecorder/LightDiffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "f03ea832b7a587167fe63e6d935342810385a4fb9d9a282b4483b5db5e5c96d5",
+          ".uexp": "02fe67b9ef6bc559dd969bcf9a53d6b7930802c73676a292af90c23d868f7947",
+          ".ubulk": "f22897c786233d03503da27e6b62a367b17bc91d55c7b053eba642d2757d658c"
+        },
+        "output_hashes": {
+          ".uasset": "e6b6352ab312d5b95a73f33be61d4c15b2c969d27479f8539d6e698ef02b63d4",
+          ".uexp": "06aa34cfb5d36f8234d882295a4f59702999653109b3f165509453253f5b2b38",
+          ".ubulk": "2e6c6e9a91235c61b6568a5809b59212db2ac5e3ad0a93914e5cbb5895b4bdd0"
+        },
+        "roundtrip_verified": true
+      }
+    ],
+    "skipped": [
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Books/Book4DIFFUSEMaterial.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Books/DIFFUSE5_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Clock/ClockHands/HandspinnerDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/PenDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Games/GamesDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Globe/GlobeDIFFUSE.uasset",
+        "reason": "unsupported BC format"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Typewriter/Diffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      }
+    ]
+  },
+  "extreme": {
+    "changed": [
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 10936,
+        "saved_bytes": 163840,
+        "output_format": "BC1",
+        "output_width": 128,
+        "output_height": 128,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9172380878480908,
+          "psnr_db": 30.762727554310494,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Carpet/Carpet3Diffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "94a9373fe7fc951739a3c219bd59be8505f5439b78a82ae6d1480558bdb4c89d",
+          ".uexp": "ecf6a45a37923ee31245f6eb6dd1dfdaf5015f2722d89bfc3720da0cbd0abeb3",
+          ".ubulk": "36c8cb87b756f8282eb8c74c179c33c0b3c853f7d38494c8e319155bb6f00d0f"
+        },
+        "output_hashes": {
+          ".uasset": "a7e4acc2b6f9f421be2eada276bf6b31ab2fab13462b07d230bfa8eacf9d569d",
+          ".uexp": "345c8ef9d6e43ae8cd58c22aea5d28c18d99afc6fa23344a765eaa11fe4b2277",
+          ".ubulk": "a03316e0053e4bd1c99ef58b3f3fb76937aa6053bdd07f15a37b6ff4a130f718"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 2048,
+        "height": 2048,
+        "before_bytes": 2796216,
+        "after_bytes": 699064,
+        "saved_bytes": 2097152,
+        "output_format": "BC1",
+        "output_width": 1024,
+        "output_height": 1024,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9187607680464008,
+          "psnr_db": 30.943785508478253,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Clock/ClockDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "245ccd80c9a30fa1eb95b1d82cb6fb9f63be8ae5700de7bef6eff7d66e3ec528",
+          ".uexp": "3eccaf9ecbc9c78b8e21e5a5fcce0b27a68a1a5cdeb79bbc1a7214be1f2f93d0",
+          ".ubulk": "1e8aa446550ae4d2af09c9b358757f4ee8e46a958bac1835e81cc23ce5366d61"
+        },
+        "output_hashes": {
+          ".uasset": "48dee65a7d6639296a24b01db209d45a1ef4c0de5c0aad0ee0fbc39e128eeb84",
+          ".uexp": "d93b4c0ffad46399066b2ec321c2996dee389e0080fad6eb18266bd89c8fc31d",
+          ".ubulk": "3f27bf01d66224bd775e416e70338fd2d20afff707ea77eef9c085ef1d9722d1"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 2048,
+        "height": 2048,
+        "before_bytes": 2796216,
+        "after_bytes": 699064,
+        "saved_bytes": 2097152,
+        "output_format": "BC1",
+        "output_width": 1024,
+        "output_height": 1024,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9017314177379733,
+          "psnr_db": 31.25595588699964,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Clock/DIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "47be2cd31c88511f46efc93361e672889c738f2fe9a77a3b7381180e3638dbf1",
+          ".uexp": "3b24035a3b33e2429b47bde197c0c8cf6bcbc92cafe9a9ec05e454b516c22514",
+          ".ubulk": "9fb5a36b3418b47b77acbc3d275b2d0d33096d20098f7e787f73982f4931bc1f"
+        },
+        "output_hashes": {
+          ".uasset": "9cca124a0b152dfb81ce217b1abd52486afe73d2feba00b361ab51222fe6e201",
+          ".uexp": "530bd1b95229fdb3b7d13fb27bd1b66e3936b12de64d91233262b0cff9d3deee",
+          ".ubulk": "6002a6f78019765e10b9f18e580f2d782ecb02ab40f8a3ee6f34e9df67456c7b"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 43704,
+        "saved_bytes": 655360,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9042171406014555,
+          "psnr_db": 37.213674137825315,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/DIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "48b39e3f330c5a7f247009dbb057ea6418c9d72c33634b8131658b2414749579",
+          ".uexp": "7c94c130f0f8ea67152ed831276bac6bdbe0087a057f91d01930c0b86c947132",
+          ".ubulk": "32b90a3aaa109f4497d06f8bd19c53a21d2b9b8363a428ee337e2f1e56f33425"
+        },
+        "output_hashes": {
+          ".uasset": "762482d7bb287dd7688323ba7b73f7662a97e159ef0184f9f7b5e10b3a5ca010",
+          ".uexp": "0cec30390fcaec4312e627ad23ef8281f57108158d950d7b23ff8144ce15862c",
+          ".ubulk": "7a17d8385d9003647751fc31431ac739775109b6dd32c9f3f56aff07e898254c"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 43704,
+        "saved_bytes": 655360,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9117223835239656,
+          "psnr_db": 36.957996098888046,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/DeskDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "fdc4b0e9b0343c383a601c46568ae93432081879598bfb817a7c9c730b4eb503",
+          ".uexp": "7b77f1eec6c472f0cda48b8aa327ef9aa6f17c5a506409457db7a85e55f04556",
+          ".ubulk": "5388d5914a6d6b96101edbfddd86bc4980e537ec9a1af4bffde2be1ea19f9944"
+        },
+        "output_hashes": {
+          ".uasset": "1b12f3bc0d4c5216e79984847a3c3655dd4a4abbd14f379248d3c14bf65e0c9e",
+          ".uexp": "6d957274fc1bce2d857847e659d911d838f7579b1df1c22419ba30514a3d4b97",
+          ".ubulk": "586711ed7c629278b1a69d379fff2cf4215e50f47a22f701303a042b98955079"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 10936,
+        "saved_bytes": 163840,
+        "output_format": "BC1",
+        "output_width": 128,
+        "output_height": 128,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.941662419718341,
+          "psnr_db": 41.96980197042494,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/PictureFrame/PictureFrameDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "d6822597019b8130e6cc39723d941a7ab7f47229bc4aa8d355b8e07c55a10552",
+          ".uexp": "6f932b5d5fb485e03063492d934816f6c1c330aef7686ba7af341570e30983c7",
+          ".ubulk": "9abef133cca8151a95be304d4f3d26934a878195c4a677c4abae9190a15f4019"
+        },
+        "output_hashes": {
+          ".uasset": "25915ce789be299f8ea895fc957f459fd6190d126892522bf4a40323a6053340",
+          ".uexp": "4f7005942a733e639c178b22ef8ea7582a913a6e865162eb2ebf5323e9ba9784",
+          ".ubulk": "1cab497286d781a8008f882f7e7950ecbbbc4a309ff9a456d88d9bc7fc81cee5"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 174776,
+        "saved_bytes": 524288,
+        "output_format": "BC1",
+        "output_width": 512,
+        "output_height": 512,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9107708868238357,
+          "psnr_db": 33.345978634165874,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Floor/FloorDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "7b87ac329b506475567409d392bfefd80a1f10b5d30b8f12ae4a2ab3f72c95b3",
+          ".uexp": "a48d1c9b5d9782a81a42f6012e35800a4dbec2f8529623d9dcc47904862e5847",
+          ".ubulk": "822c9bbf22a3923973fe5e9577396132c0829c50733e43cc01014ff19f4c0c86"
+        },
+        "output_hashes": {
+          ".uasset": "65a46add06dc15081b34c676ad67dca5d6a42cbf4c8a23559a18a6cd148fedd5",
+          ".uexp": "028ba0da9b9b79be0a3210f30f400e504b859fa08e1c523b712ea17f4bf7480b",
+          ".ubulk": "52fcd40cc7f62153e49a483706b3313e61ad30f9d4bb9a0d60a3a2886196b404"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 43704,
+        "saved_bytes": 655360,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9025090097566135,
+          "psnr_db": 37.40256160678856,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Floor/HatchDiffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "0242cbdc002a5eec6e79758125b1c2cf833215bcd20cf15be9f86cc6a412698c",
+          ".uexp": "69b49ef53bebbe6b894297edc4ba4e0e4a919c202b6c31d32fbba665d810e942",
+          ".ubulk": "e0c6fc2d66f43147d8abe9fb492ec6dc9bb5e0654cab68368689d8927c9e8b45"
+        },
+        "output_hashes": {
+          ".uasset": "a405f0382b71cf5b04957cb2b987d139590da3862e72b382a7cee833abd3cfcd",
+          ".uexp": "aa586723f8022529eb8145417ff7e72359959cc21035057391ed6a7450c61e4c",
+          ".ubulk": "93d0a84f7b02823e670eead67a0eaf8e13346d6d306f24fd26294265030ed211"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 10936,
+        "saved_bytes": 688128,
+        "output_format": "BC1",
+        "output_width": 128,
+        "output_height": 128,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9036280423218331,
+          "psnr_db": 32.18056412834547,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Gramophone/GramoSkivaDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "a4e5e30a154e9a337687e891c9a70daa98f1c59a1b082c185cf6794fdcc80495",
+          ".uexp": "676330c9a53e50d03e9a110c7097e21859f258cd065b284297929900c31fd712",
+          ".ubulk": "8a9dfaafa73cd9f629b15e828d7da913945513fb77bd59031d367f6ba41def25"
+        },
+        "output_hashes": {
+          ".uasset": "0dd174ace4e666689478a47e3e8a312197ccbee30ac9a4bbe9d0fc05a909a068",
+          ".uexp": "19f47431c06448b10c1b1989b0ee8afcfdd5f40047715cf1264590c2e55362e8",
+          ".ubulk": "8baca6df6435b291d78d05412869fdaf844664ac2a368def74e6a210d3887494"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 174776,
+        "saved_bytes": 524288,
+        "output_format": "BC1",
+        "output_width": 512,
+        "output_height": 512,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9145336088881777,
+          "psnr_db": 36.25387147786061,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Gramophone/GramophoneDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "1ddb7facbe6fd4b9557e6b9cc56c4c978d4482c5931da3a4b4cb112358f0ed93",
+          ".uexp": "c05b4e5013e0f9d8ce0572d62bbc79ae105736b53913d7ae9f67f5a8c6ac75a4",
+          ".ubulk": "95ab17915c0f246ec5bae76ef231524937e0e6eb99709f2cce6f1518584d83c4"
+        },
+        "output_hashes": {
+          ".uasset": "47f6d5a44a84587ee8a76d53b5a5d600da757566a345e39b9b83219781dd6c4f",
+          ".uexp": "57bc72a45617d851935564b5e2190277b6c5d501b01a41545c4c5a8a98a435bb",
+          ".ubulk": "5993162b30ab8b105ce6c4b0040e5a9525c8ae7ca442f7a2fb634e18eb51e661"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 10936,
+        "saved_bytes": 163840,
+        "output_format": "BC1",
+        "output_width": 128,
+        "output_height": 128,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.965552924738707,
+          "psnr_db": 34.42640831207453,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Lamp/LampDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "0a5a0d4a5040fedf81193d71b3e4f68edffa48193eba7ff4ccd54cd3c036139c",
+          ".uexp": "8d2fd842ca88abea36d804b43fd211ac2c19c68fbe1f229c99e449ce96303faa",
+          ".ubulk": "f3899df33659cd1ee37fc2c7d5a24b9ae275d275897c1fea40b3700d9aaa63b4"
+        },
+        "output_hashes": {
+          ".uasset": "f74f1dc8727e8432ed5adc6acc6887db44604e1a6e00ee2d69353f4fa3ed8e21",
+          ".uexp": "25f3a5fa7e04b69033e23fd21a069141f1d3056e1e27b2841930810fda8af952",
+          ".ubulk": "4f2bcd4c224fab40b06e2e6e23dc72aec1beaae1763ea77e51fc7294819bb67f"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 43704,
+        "saved_bytes": 131072,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.911444585811599,
+          "psnr_db": 39.82925672837613,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/MagnifyingGlass/MagnifyingDiffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "b35d8784c81c3597b0ba36ae2b6effb05298a8611c86d59994aa72c62184b583",
+          ".uexp": "3e3d821a06ee66a3d38d1e9942a883b59fcf177b8728ae8d4f65ab75affe7044",
+          ".ubulk": "f1546cf244a6e5ebe16ac23f18660131155a55d63de59e83d37563f12ae7ef92"
+        },
+        "output_hashes": {
+          ".uasset": "69a8e775d2848515539b512a72de48845e061818bc8b0c88452643368b197f87",
+          ".uexp": "692de8f42bc7bec87a04e7eb6ad70489ec4d18a60790a4471e1e318212f89743",
+          ".ubulk": "cd95ab553762dc8ac2f2ffa1f0ca88130c267eb896efe1a0e440449a5e76ce5a"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 1024,
+        "height": 1024,
+        "before_bytes": 699064,
+        "after_bytes": 43704,
+        "saved_bytes": 655360,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9101753673620913,
+          "psnr_db": 36.6439554784793,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/MovingBoxes/MovingBoxes_Diffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "3e2b70f72b11189db9c1f6241a3365a71e6ff1dfbb9b267b753e15e33f731126",
+          ".uexp": "f5924477bd6ff05984b971d4ff6de44d19d70416c0702d228ea4844526d1c98f",
+          ".ubulk": "a23da0b20559bdbe4bc44da00f937082f4efe218b183b569339cb8afcfba93cd"
+        },
+        "output_hashes": {
+          ".uasset": "f6d6fc2a8eed28e92ce4c33bab7e4c5a1f90e799f7538a5d576604ee27b40f32",
+          ".uexp": "18324c9a66f4c5d402a454bf3c67b10d6aec913ea3082b6b74658933d28fddc3",
+          ".ubulk": "89d7011fa22f3a602ce297a741147530cd4f54d11823319c92c1c4e2f1a76f1e"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 43704,
+        "saved_bytes": 131072,
+        "output_format": "BC1",
+        "output_width": 256,
+        "output_height": 256,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9333070748737858,
+          "psnr_db": 39.371235615848256,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/Table/TableDIFFUSE.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "07ca669c3b7f9dc3b5fecad3c9fac8448091e915ee2bd3741c660b2bb7a00481",
+          ".uexp": "52fa00031503e6a8dca03bf1eee268c9ec0519a6391b44ef6bab7c0519b41148",
+          ".ubulk": "6af894b988394c6411bdced10fb384d9648156f77ed158caceee3ba18fe74abf"
+        },
+        "output_hashes": {
+          ".uasset": "767df6ce4f844fbe6706e5c32deb4aa2c014e013733eb9ef970825736c1370dc",
+          ".uexp": "fe660b1eeea176d90e72b6b1034b11b4797d4fcfd28be94c2097302577fff83c",
+          ".ubulk": "204de041f120581eab32b6e00afe34226913f7a69fc60b4478cf03bc3a730d64"
+        },
+        "roundtrip_verified": true
+      },
+      {
+        "format": "BC1",
+        "width": 512,
+        "height": 512,
+        "before_bytes": 174776,
+        "after_bytes": 10936,
+        "saved_bytes": 163840,
+        "output_format": "BC1",
+        "output_width": 128,
+        "output_height": 128,
+        "method": "mip-only",
+        "metrics": {
+          "ssim": 0.9732250649055155,
+          "psnr_db": 42.488087798201036,
+          "alpha_max_error": 0
+        },
+        "file": "WhatNeverWas/Content/Attic/Props/TapeRecorder/LightDiffuse.uasset",
+        "asset_type": "legacy-cooked",
+        "format_preserved": true,
+        "source_hashes": {
+          ".uasset": "f03ea832b7a587167fe63e6d935342810385a4fb9d9a282b4483b5db5e5c96d5",
+          ".uexp": "02fe67b9ef6bc559dd969bcf9a53d6b7930802c73676a292af90c23d868f7947",
+          ".ubulk": "f22897c786233d03503da27e6b62a367b17bc91d55c7b053eba642d2757d658c"
+        },
+        "output_hashes": {
+          ".uasset": "e6b6352ab312d5b95a73f33be61d4c15b2c969d27479f8539d6e698ef02b63d4",
+          ".uexp": "06aa34cfb5d36f8234d882295a4f59702999653109b3f165509453253f5b2b38",
+          ".ubulk": "2e6c6e9a91235c61b6568a5809b59212db2ac5e3ad0a93914e5cbb5895b4bdd0"
+        },
+        "roundtrip_verified": true
+      }
+    ],
+    "skipped": [
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Books/Book4DIFFUSEMaterial.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Books/DIFFUSE5_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Clock/ClockHands/HandspinnerDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Desk/PenDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Games/GamesDiffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Globe/GlobeDIFFUSE.uasset",
+        "reason": "unsupported BC format"
+      },
+      {
+        "file": "WhatNeverWas/Content/Attic/Props/Typewriter/Diffuse_Mat.uasset",
+        "reason": "not a supported texture asset"
+      }
+    ]
+  }
+}

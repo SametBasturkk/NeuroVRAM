@@ -8,6 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 from batch import run_game
+from toolchain import bundled_cooked,resolve_binary
 
 BG='#0b1320'; PANEL='#121e2e'; FIELD='#0e1826'; BORDER='#26364c'
 TEXT='#eef4fa'; MUTED='#9aaec4'; ACCENT='#36d6bc'; DARK='#062e2b'; RED='#ff9b91'
@@ -24,10 +25,10 @@ class App(tk.Tk):
         self.title('NeuroVRAM — Game Texture Optimizer')
         self.geometry('1150x760');self.minsize(990,690);self.configure(bg=BG)
         self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
-        self.repak=tk.StringVar(value=shutil.which('repak') or 'repak')
+        self.repak=tk.StringVar(value=resolve_binary('repak'))
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048')
         self.bc1=tk.BooleanVar(False);self.permission=tk.BooleanVar(False)
-        self.cooked_script=tk.StringVar();self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value='');self.asset_filter=tk.StringVar(value='')
+        self.cooked_script=tk.StringVar(value=bundled_cooked() or '');self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value=resolve_binary('retoc'));self.asset_filter=tk.StringVar(value='')
         self.progress=tk.DoubleVar(0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
         self.messages=queue.Queue();self.stop=threading.Event();self.running=False;self.last_output=None
@@ -81,7 +82,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.6  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.7  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -170,7 +171,7 @@ class App(tk.Tk):
         self._label(box,'UE sürümü (tahmin etmeyin)',color=MUTED).pack(fill='x',pady=(12,5))
         ttk.Combobox(box,textvariable=self.ue_version,values=tuple([f'4.{i}' for i in range(28)]+[f'5.{i}' for i in range(5)]),state='readonly').pack(fill='x')
         self._label(box,'IoStore / Zen (deneysel)',size=12,bold=True).pack(fill='x',pady=(16,5))
-        self._label(box,'retoc çalıştırılabilir dosyası (boş = devre dışı)',color=MUTED).pack(fill='x')
+        self._label(box,'retoc (paket sürümü otomatik seçilir; filtre girerek etkinleştirin)',color=MUTED).pack(fill='x')
         rtl=tk.Frame(box,bg=PANEL);rtl.pack(fill='x',pady=(3,8))
         ttk.Entry(rtl,textvariable=self.retoc).pack(side='left',fill='x',expand=True)
         def select_retoc():
@@ -180,7 +181,7 @@ class App(tk.Tk):
         self._label(box,'Texture yol filtresi (ör. /Textures/T_Rock; büyük/küçük harf duyarlı)',color=MUTED).pack(fill='x')
         ttk.Entry(box,textvariable=self.asset_filter).pack(fill='x',pady=(3,0))
         buttons=tk.Frame(box,bg=PANEL);buttons.pack(fill='x',pady=(13,0))
-        ttk.Button(buttons,text='Devre dışı bırak',command=lambda:(self.cooked_script.set(''),self.retoc.set(''),dialog.destroy())).pack(side='left')
+        ttk.Button(buttons,text='Devre dışı bırak',command=lambda:(self.ue_version.set(''),self.asset_filter.set(''),dialog.destroy())).pack(side='left')
         ttk.Button(buttons,text='Tamam',style='Primary.TButton',command=dialog.destroy).pack(side='right')
     def _choose_dir(self,var):
         value=filedialog.askdirectory(parent=self)
@@ -211,7 +212,7 @@ class App(tk.Tk):
             messagebox.showerror('Çıktı','Çıktı klasörünü seçin.');return
         config=dict(source=source,output=self.destination.get().strip() if build else None,
                     profile=self.profile.get(),max_size=int(self.size.get()),allow_bc1=self.bc1.get(),
-                    repak=self.repak.get().strip() or 'repak',cooked_tool=self.cooked_script.get().strip() or None,ue_version=self.ue_version.get(),retoc=self.retoc.get().strip() or None,asset_filter=self.asset_filter.get().strip() or None)
+                    repak=self.repak.get().strip() or None,cooked_tool=(self.cooked_script.get().strip() or None) if self.ue_version.get() else None,ue_version=self.ue_version.get() or None,retoc=(self.retoc.get().strip() or None) if self.asset_filter.get().strip() else None,asset_filter=self.asset_filter.get().strip() or None)
         self.stop.clear();self.last_output=None;self.open_output.configure(state='disabled')
         self._busy(True);self.progress.set(0);self.status.set('Oyun klasörü taranıyor…')
         for v in self.metrics.values():v.set('—')
@@ -257,7 +258,7 @@ class App(tk.Tk):
                 self._append(status)
                 if r['counts']['.utoc'] and not r.get('iostore_jobs'):
                     self._append('IoStore için deneysel retoc ayarlarını etkinleştirin veya hata kayıtlarını kontrol edin.','error')
-                elif r['cooked_in_pak'] and not self.cooked_script.get():
+                elif r['cooked_in_pak'] and not self.ue_version.get():
                     self._append('Cooked texture için Unreal araç ayarlarını etkinleştirin.','error')
                 if r['output']:self._append('Rapor: '+str(Path(r['output'])/'report.json'))
             elif typ=='error':

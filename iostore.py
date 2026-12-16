@@ -40,8 +40,9 @@ def chunk_rows(blob):
     return rows
 
 class Retoc:
-    def __init__(self,executable='retoc',timeout=1200):
-        self.executable=executable;self.timeout=timeout
+    def __init__(self,executable=None,timeout=1200):
+        from toolchain import resolve_binary
+        self.executable=resolve_binary('retoc',executable);self.timeout=timeout
     def run(self,*args,cwd=None):
         # Worker-thread safe resource limit; trusted external executable.
         wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execvp(sys.argv[2],sys.argv[2:])"
@@ -225,7 +226,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('source',help='directory containing complete IoStore pairs')
     p.add_argument('--output',help='new separate patch directory; default dry run')
-    p.add_argument('--retoc',default='retoc')
+    p.add_argument('--retoc')
     p.add_argument('--list-assets',action='store_true',help='read-only path listing for choosing a filter')
     p.add_argument('--cooked-tool')
     p.add_argument('--ue-version')
@@ -242,6 +243,8 @@ def main():
                 if a.asset_filter is None or a.asset_filter in path:
                     print(json.dumps({'container':container,'chunk_id':chunk,'path':path}))
             return
+        from toolchain import bundled_cooked
+        a.cooked_tool=a.cooked_tool or bundled_cooked()
         if not all((a.cooked_tool,a.ue_version,a.asset_filter)):
             p.error('build/analyze requires --cooked-tool, --ue-version and --asset-filter')
         r=optimize_iostore(a.source,a.output,retoc=Retoc(a.retoc),cooked_tools=CookedTools(a.cooked_tool,a.ue_version),

@@ -3,3 +3,8 @@ __pycache__/
 .venv/
 output/
 *.dds
+/build/
+/dist/
+/src/
+/pkg/
+*.pkg.tar.zst

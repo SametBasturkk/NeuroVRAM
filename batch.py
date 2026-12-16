@@ -23,7 +23,11 @@ def discover(root):
     return paths
 
 def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,
-             repak='repak',adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None):
+             repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None):
+    from toolchain import bundled_cooked,resolve_binary
+    cooked_tool=cooked_tool or (bundled_cooked() if ue_version and not cooked_tools else None)
+    repak=resolve_binary('repak',repak)
+    if asset_filter and not retoc and not iostore_adapter:retoc=resolve_binary('retoc')
     if cooked_tool and cooked_tools is None:
         from cooked import CookedTools
         cooked_tools=CookedTools(cooked_tool,ue_version or '')
@@ -150,7 +154,7 @@ def main():
     p.add_argument('source');p.add_argument('--output')
     p.add_argument('--profile',choices=PROFILES,default='balanced')
     p.add_argument('--max-size',type=int,default=2048);p.add_argument('--allow-bc1',action='store_true')
-    p.add_argument('--repak',default='repak')
+    p.add_argument('--repak')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
     p.add_argument('--retoc',help='trusted retoc executable; enables experimental IoStore processing')

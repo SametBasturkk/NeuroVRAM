@@ -1,0 +1,26 @@
+# NeuroVRAM vendored tool sources
+
+Source snapshots were fetched from exact commits; licenses are included in
+each directory. This repository contains the selected build/runtime sources,
+not the complete upstream test data or release histories.
+
+| Project | Commit | License |
+| --- | --- | --- |
+| [repak](https://github.com/trumank/repak) | 71d06644746134bd59ed1467bae1856704d2f8bb | MIT OR Apache-2.0 |
+| [retoc](https://github.com/trumank/retoc) | 885a8dae740cb1ce1e41ff2e74f67f9f0c118237 | MIT |
+| [jmap library](https://github.com/trumank/jmap) | 3ba766e3f2b3035f8c4334ed9598e41122823746 | MIT |
+| [ser-hex library](https://github.com/trumank/ser-hex) | 3d890bb069929e9c9c4c817c433f9b8753c264ed | MIT OR Apache-2.0 (Cargo manifest) |
+| [UE4-DDS-Tools](https://github.com/matyalatte/UE4-DDS-Tools) | 10bf27eef8b6d3a8048bf4e226268abe07313879 | MIT |
+
+Local modifications:
+- repak's Oodle loader no longer downloads proprietary libraries. It only uses
+  an explicitly provided absolute native library path or an existing local
+  authorized library, otherwise returns an error. No proprietary Oodle
+  binaries are included.
+- retoc uses the same local patched repak and oodle_loader sources, pinned to
+  its original Cargo.lock git revision. Its lockfile uses local source entries
+  for those packages. The jmap and ser-hex library crates are also local, pinned to the original lockfile; unused workspace members omitted. Other Rust dependencies follow Cargo.lock.
+- UE4-DDS-Tools is used for same-format DDS extraction/injection only. No
+  Texconv binaries, GUI, Windows Python or external game assets bundled.
+
+Cargo build requires access to Cargo registries. No upstream git fetch needed. A produced distribution does not download those dependencies at runtime. The pinned ser-hex snapshot declares MIT OR Apache-2.0 in its Cargo manifest but has no standalone license file; see its provenance notice. Third-party source licenses are distinct from NeuroVRAM's own code.

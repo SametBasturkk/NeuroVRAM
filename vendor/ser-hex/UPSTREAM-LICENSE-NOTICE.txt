@@ -1,0 +1,6 @@
+ser-hex 0.1.0 by trumank
+https://github.com/trumank/ser-hex/tree/3d890bb069929e9c9c4c817c433f9b8753c264ed
+The upstream Cargo.toml declares the SPDX license "MIT OR Apache-2.0".
+That revision contains no separate LICENSE file. Standard Apache-2.0 text
+is included in this distribution (vendor/repak/LICENSE-APACHE). This notice
+does not change or replace any upstream copyright.

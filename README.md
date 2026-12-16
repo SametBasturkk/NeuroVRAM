@@ -1,8 +1,57 @@
-# NeuroVRAM 0.6 — offline adaptive DDS optimizer
+# NeuroVRAM 0.7 — integrated distribution — offline adaptive DDS optimizer
 
 Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Works on **loose or already exported DDS files**, not arbitrary packed game assets.
 
-## Desktop application
+## Single package for CachyOS / Arch Linux
+
+The repository now contains pinned source copies of repak, retoc, UE4-DDS-Tools,
+jmap and ser-hex under `vendor/`. No separate tool installations are necessary
+**after building the bundled package**. The desktop detects packaged binaries
+and the cooked texture serializer automatically. Select only the game path,
+quality preset and, where required, the exact Unreal version and IoStore
+texture filter.
+
+Build/install from source (one Arch package):
+
+```sh
+git clone https://github.com/SametBasturkk/NeuroVRAM.git
+cd NeuroVRAM
+sudo pacman -S --needed base-devel rust
+makepkg -Csi
+neurovram
+```
+
+`makepkg` resolves Python/Tk/Numpy/Pillow system dependencies through pacman;
+it compiles the two Rust CLIs from local vendored sources and packages them
+with the application. Cargo needs registry access at **build time**; no
+separate repak/retoc install or runtime network downloads are needed.
+
+The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
+is configured to produce a single `neurovram-0.7.0-1-x86_64.pkg.tar.zst` artifact
+on GitHub Actions after a successful push build. Download the artifact and
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.7.0-1-x86_64.pkg.tar.zst`.
+Only a successful workflow run means a compiled package is available. This
+environment has no Rust toolchain, so local native compilation was not verified.
+
+A relocatable developer bundle is also available via
+`python3 scripts/build_bundle.py`; it contains compiled CLIs, Python source,
+selected upstream source and licenses. Use its `launch.sh` with the system
+Python dependencies installed.
+
+### Proprietary compression exception
+
+No proprietary Oodle or Texconv binaries are redistributed. The integrated
+Oodle loader was modified to **never download a proprietary codec**. If an
+authorized game/tool installation supplies a compatible native Linux Oodle
+library and permits its use, set `NEUROVRAM_OODLE_LIBRARY=/absolute/path/to/liboo2corelinux64.so.9`
+when launching NeuroVRAM. Otherwise Oodle-compressed content may fail safely.
+Normal BCn DDS operations do not require this library. No encryption bypass.
+
+The exact upstream snapshots, modifications and license information are in
+[`vendor/UPSTREAM.md`](vendor/UPSTREAM.md). Separate GitHub forks were not
+created; their pinned source is maintained directly in this repository.
+
+## Developer run without building native tools
 
 ```sh
 sudo pacman -S --needed python python-pillow python-numpy tk
@@ -11,8 +60,7 @@ cd NeuroVRAM
 python3 gui.py
 ```
 
-Select your game directory and a separate output directory. Select the trusted
-[repak](https://github.com/trumank/repak) executable if it is not on PATH.
+Select your game directory and a separate output directory. The packaged build automatically uses its bundled tools; for unbuilt source, external executable overrides are available for developers.
 Choose a quality profile, then **Yalnızca analiz et** (dry run) or
 **Optimize et ve PAK oluştur** (build). The GUI runs the batch job in a worker
 thread, reports live progress and supports cooperative cancellation between safe
@@ -76,7 +124,7 @@ JSON-lines report includes before/after BC payload, dimensions, selected method 
 
 ## Unreal Engine PAK overlay prototype
 
-Install the trusted Linux release of [repak](https://github.com/trumank/repak) separately and put its executable on PATH (or use `--repak /path/to/repak`). No AES keys are accepted. Use only authorized offline modding targets.
+The integrated package includes repak. For unbuilt development checkouts, use a trusted executable on PATH or `--repak /path/to/repak`. No AES keys are accepted. Use only authorized offline modding targets.
 
 ```sh
 python3 pak.py "/path/to/game/Content/Paks/example.pak"
@@ -91,15 +139,14 @@ Per-entry extraction/output limit: 128 MiB; overlay size limit: 4 GiB; repak sub
 
 ## Legacy cooked Unreal texture adapter (experimental)
 
-Install a trusted copy of [UE4-DDS-Tools](https://github.com/matyalatte/UE4-DDS-Tools)
-separately. Its documented supported formats include UE4.0–4.27 and UE5.0–5.4.
+The integrated package and source checkout already contain a pinned copy of [UE4-DDS-Tools](https://github.com/matyalatte/UE4-DDS-Tools). Its documented supported formats include UE4.0–4.27 and UE5.0–5.4.
 Use the exact confirmed game engine version; do not guess. The upstream Unix
 instructions are [here](https://github.com/matyalatte/UE4-DDS-Tools/wiki/For-Unix-Systems).
 NeuroVRAM uses the Python DDS-to-DDS path only; no texconv conversion was
 needed for the tested UE5.0 sample.
 
-In the desktop UI open **Unreal cooked texture ayarları**, select the
-tool's `src/main.py` and UE version, then analyze/build normally. It is off
+In the desktop UI open **Unreal cooked texture ayarları**, use the automatically selected bundled
+tool's `src/main.py` and select the UE version, then analyze/build normally. It is off
 by default. CLI:
 
 ```sh
@@ -145,8 +192,8 @@ python3 -m unittest discover -s tests -v
 
 ## Experimental UE5 IoStore / Zen overlay (v0.6)
 
-This opt-in pipeline uses trusted [retoc](https://github.com/trumank/retoc)
-and UE4-DDS-Tools executables. Select the exact confirmed game version (UE5.0–5.4)
+This opt-in pipeline uses the bundled [retoc](https://github.com/trumank/retoc)
+and UE4-DDS-Tools tools. Select the exact confirmed game version (UE5.0–5.4)
 and a specific case-sensitive package path filter, e.g. `/Textures/T_Rock`.
 The filter limits extraction to at most 1000 matching assets. Start with one
 known texture. Retoc's documented CLI is used for Zen/Legacy conversion; the

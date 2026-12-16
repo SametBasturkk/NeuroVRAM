@@ -23,8 +23,9 @@ def safe_entry(name):
     return PurePosixPath(name)
 
 class Repak:
-    def __init__(self, executable='repak', timeout=300):
-        self.executable=executable
+    def __init__(self, executable=None, timeout=300):
+        from toolchain import resolve_binary
+        self.executable=resolve_binary('repak',executable)
         self.timeout=timeout
 
     def run(self,*args):
@@ -199,7 +200,7 @@ def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('source',type=Path)
     p.add_argument('--output-pak',type=Path,help='new overlay outside source PAK directory; default dry run')
-    p.add_argument('--repak',default='repak',help='path to trusted repak executable')
+    p.add_argument('--repak',default=None,help='path to trusted repak executable')
     p.add_argument('--profile',choices=['quality','balanced','extreme'],default='balanced')
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
@@ -209,7 +210,9 @@ def main(argv=None):
     if a.max_size<1:p.error('max-size must be positive')
     try:
         from cooked import CookedTools
-        cooked=CookedTools(a.cooked_tool,a.ue_version or '') if a.cooked_tool else None
+        from toolchain import bundled_cooked
+        script=a.cooked_tool or (bundled_cooked() if a.ue_version else None)
+        cooked=CookedTools(script,a.ue_version or '') if script else None
         result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
             profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,cooked_tools=cooked)
         print(json.dumps(result,indent=2))

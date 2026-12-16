@@ -1,0 +1,31 @@
+name: Build CachyOS package
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arch-package:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        run: pacman -Syu --noconfirm --needed git python python-numpy python-pillow tk rust xorg-server-xvfb xorg-xauth
+      - uses: actions/checkout@v4
+      - name: Build single Arch package
+        run: |
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          runuser -u builder -- makepkg --noconfirm --cleanbuild
+      - name: Install and smoke test packaged tools
+        run: |
+          pacman -U --noconfirm ./neurovram-*.pkg.tar.zst
+          /opt/neurovram/bin/repak --help
+          /opt/neurovram/bin/retoc --help
+          PYTHONPATH=/opt/neurovram PATH="/opt/neurovram/bin:$PATH" xvfb-run -a python -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NeuroVRAM-CachyOS-x86_64
+          path: neurovram-*.pkg.tar.zst
+          if-no-files-found: error

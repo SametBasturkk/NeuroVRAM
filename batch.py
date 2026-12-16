@@ -23,10 +23,12 @@ def discover(root):
     return paths
 
 def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,
-             repak='repak',adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None):
+             repak='repak',adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None):
     if cooked_tool and cooked_tools is None:
         from cooked import CookedTools
         cooked_tools=CookedTools(cooked_tool,ue_version or '')
+    if retoc or iostore_adapter:
+        if not cooked_tools or not ue_version or not asset_filter:raise ValueError('IoStore requires cooked tool, exact UE version and an asset filter')
     root=Path(source).resolve()
     if profile not in PROFILES or max_size<1:raise ValueError('Invalid optimization profile')
     if output is not None:
@@ -40,10 +42,15 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         return bool(cancel and cancel())
     assets=discover(root)
     jobs=[p for p in assets if p.suffix.lower() in ({'.pak','.dds','.uasset'} if cooked_tools else {'.pak','.dds'})]
+    iostore_dirs=sorted({p.parent for p in assets if p.suffix.lower()=='.utoc'}) if (retoc or iostore_adapter) else []
+    # Treat each IoStore directory as one composite job, not one package per TOC.
+    if iostore_dirs:
+        jobs=[p for p in jobs if not (p.suffix.lower()=='.pak' and p.parent in iostore_dirs and p.with_suffix('.utoc').exists())]
+    jobs.extend(iostore_dirs)
     counts={ext:sum(p.suffix.lower()==ext for p in assets) for ext in {'.pak','.dds','.utoc','.ucas','.uasset','.ubulk','.uexp','.uptnl'}}
     report={'source':str(root),'output':None,'profile':profile,'max_size':max_size,
             'dry_run':out is None,'counts':counts,'packages':[],'loose':[],
-            'iostore':[],'cooked':[],'failed':[],'changed':0,'payload_saved_bytes':0,'patches':0,
+            'iostore':[],'iostore_jobs':[],'cooked':[],'failed':[],'changed':0,'payload_saved_bytes':0,'patches':0,
             'cooked_in_pak':0,'cancelled':False}
     if out:
         out.mkdir(parents=True,exist_ok=True)
@@ -56,8 +63,8 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         try: row=probe_utoc(toc)
         except (ValueError,OSError) as e:row={'header_error':str(e)}
         row['file']=str(toc.relative_to(root));report['iostore'].append(row)
-    if counts['.utoc']:
-        event(type='detail',message='IoStore detected; its assets are inventory-only.')
+    if counts['.utoc'] and not iostore_dirs:
+        event(type='detail',message='IoStore detected; enable the experimental adapter in settings.')
     if counts['.uasset'] and not cooked_tools:
         event(type='detail',message='Cooked assets detected; configure UE4-DDS-Tools to enable legacy texture support.')
     backend=adapter or (Repak(repak) if shutil.which(repak) else None)
@@ -66,7 +73,17 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         rel=path.relative_to(root);label=str(rel)
         event(type='progress',current=i,total=len(jobs),message='Processing '+label)
         try:
-            if path.suffix.lower()=='.pak':
+            if path in iostore_dirs:
+                from iostore import Retoc,optimize_iostore
+                dest=session/'iostore-patches'/rel/'NeuroVRAM-patch' if session else None
+                row=optimize_iostore(path,dest,retoc=iostore_adapter or Retoc(retoc),cooked_tools=cooked_tools,
+                    version=ue_version,asset_filter=asset_filter,profile=profile,max_size=max_size,
+                    progress=lambda msg:event(type='detail',message=msg),cancel=stopped)
+                report['iostore_jobs'].append(row)
+                report['changed']+=len(row['changed'])
+                report['payload_saved_bytes']+=row['payload_saved_bytes']
+                report['patches']+=int(row['verified'])
+            elif path.suffix.lower()=='.pak':
                 if backend is None:raise ValueError('repak not found; install it or select the executable')
                 dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session else None
                 row=optimize_archive(path,dest,adapter=backend,profile=profile,max_size=max_size,allow_bc1=allow_bc1,
@@ -136,9 +153,11 @@ def main():
     p.add_argument('--repak',default='repak')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
+    p.add_argument('--retoc',help='trusted retoc executable; enables experimental IoStore processing')
+    p.add_argument('--asset-filter',help='specific case-sensitive texture path/name filter for IoStore')
     a=p.parse_args()
     try:
-        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version)
+        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter)
     except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
     print(json.dumps(report,indent=2))
     return 2 if report['failed'] else 0

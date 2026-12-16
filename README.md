@@ -1,4 +1,4 @@
-# NeuroVRAM 0.5 — offline adaptive DDS optimizer
+# NeuroVRAM 0.6 — offline adaptive DDS optimizer
 
 Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Works on **loose or already exported DDS files**, not arbitrary packed game assets.
 
@@ -25,7 +25,7 @@ Output is isolated in a new `NeuroVRAM-*` directory for every build:
 - `report.json`: per-file savings, hashes, errors, and unsupported asset counts.
 
 The PAK pipeline only handles DDS entries in supported unencrypted ordinary PAK
-archives. Legacy cooked UTexture2D assets can be enabled using the optional adapter below. IoStore is detected but not modified. Patch
+archives. Legacy cooked UTexture2D assets can be enabled using the optional adapter below. IoStore can be enabled separately through the experimental retoc adapter below. Patch
 compatibility is game-dependent. Do not copy overlays into a game unless it
 supports this mod format. No game install, runtime injection, or driver change
 is performed.
@@ -87,7 +87,7 @@ Default is dry run. This adapter lists PAK entries and reads only standalone DDS
 
 Per-entry extraction/output limit: 128 MiB; overlay size limit: 4 GiB; repak subprocess timeout: 300 seconds. These are conservative prototype limits. The report identifies the count of cooked asset entries, changed DDS paths, hashes and potential texture payload savings.
 
-**Most Unreal Engine textures are cooked UTexture2D assets, not standalone DDS.** Enable the legacy serializer integration below. IoStore/Zen textures remain unsupported. Do not rename DDS to UASSET or blindly modify bulk bytes.
+**Most Unreal Engine textures are cooked UTexture2D assets, not standalone DDS.** Enable the legacy serializer integration below. IoStore/Zen textures require the separate experimental retoc adapter. Do not rename DDS to UASSET or blindly modify bulk bytes.
 
 ## Legacy cooked Unreal texture adapter (experimental)
 
@@ -123,8 +123,7 @@ For each supported legacy single-texture UASSET, NeuroVRAM:
 Format changes are disabled for cooked assets even when BC1 conversion is
 enabled for ordinary DDS. Multi-texture assets, arrays/cubes, optional
 streaming sidecars, unsupported serialization, changed sidecar sets and
-assets split across PAKs may be skipped. No AES keys, Zen conversion or
-IoStore repacking. Game mount/compatibility is not validated.
+assets split across PAKs may be skipped. No AES keys. This legacy adapter does not itself convert Zen or repack IoStore; see the separate retoc pipeline below. Game mount/compatibility is not validated.
 
 ### Real asset validation
 
@@ -144,18 +143,93 @@ NEUROVRAM_COOKED_SAMPLE=/path/to/Matya-Uasset-Samples/5.0/T_Worm_D.uasset \
 python3 -m unittest discover -s tests -v
 ```
 
-## UE5 IoStore inventory
+## Experimental UE5 IoStore / Zen overlay (v0.6)
+
+This opt-in pipeline uses trusted [retoc](https://github.com/trumank/retoc)
+and UE4-DDS-Tools executables. Select the exact confirmed game version (UE5.0–5.4)
+and a specific case-sensitive package path filter, e.g. `/Textures/T_Rock`.
+The filter limits extraction to at most 1000 matching assets. Start with one
+known texture. Retoc's documented CLI is used for Zen/Legacy conversion; the
+adapter is not yet validated with a real retoc binary in the development
+environment.
+
+Desktop: open **Unreal cooked texture ayarları**, select UE4-DDS-Tools
+`src/main.py`, UE version, retoc executable and texture filter. Run Analyze
+first. The game directory batch handler groups .utoc files by containing
+directory and processes each directory as a composite set.
+
+Get candidate paths without extracting or modifying data:
 
 ```sh
-python3 neurovram.py "/path/to/BlackMythWukong" --ue5-inventory
+python3 iostore.py "/path/to/game/Content/Paks" --retoc /path/to/retoc --list-assets
 ```
 
-Reports PAK/UASSET/UBULK/UTOC/UCAS candidates, companion-file presence, and the common 144-byte UTOC header fields for supported versions (chunk counts, compression, signed/encrypted/indexed flags). This is a header probe, not a complete IoStore parser or verification tool. It does not extract/decrypt/modify or repack IoStore. Unknown or truncated headers are identified. Wukong support remains pending; its actual files have not been analyzed.
+CLI (5.3 and filter below are examples, not assumed game settings):
 
-References for external CLI and header layouts:
-- [repak CLI](https://github.com/trumank/repak)
-- [IoStore header structure](https://github.com/kboykboy2/TocPatcher/blob/main/Source/Unreal/IoStore.h)
-- [Unreal EIoContainerFlags](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/EIoContainerFlags)
+```sh
+python3 iostore.py "/path/to/game/Content/Paks" \
+  --retoc /path/to/retoc \
+  --cooked-tool "$HOME/UE4-DDS-Tools/src/main.py" \
+  --ue-version 5.3 --asset-filter "/Textures/T_Rock"
+```
+
+Add `--output "$HOME/neuro-iostore-patch"` to build in a **new separate
+directory**. Retoc must support the specified commands and engine version.
+The batch CLI also accepts `--retoc` and `--asset-filter` alongside the
+cooked tool and UE version flags.
+
+Pipeline:
+1. Validate UTOC headers, complete single-partition UTOC/UCAS pairs, matching
+   TOC versions and absence of encryption/signing flags. Entire sets containing
+   unsupported containers are rejected. Original fingerprints checked again
+   before publishing. No keys or signature bypass.
+2. Inspect effective package identity using retoc list; restrict selection by
+   path filter and validate paths before extraction.
+3. Convert selected packages to Legacy with retoc to-legacy. Only successfully
+   verified single-texture cooked assets are optimized using the existing
+   quality gate (format preserved), then staged with original sidecars and
+   optional script-object context.
+4. Convert changed groups only to Zen with retoc to-zen; require exactly
+   `NeuroVRAM_999999_P.utoc`, `.ucas`, and `.pak`. Run retoc verify and
+   compare every exported package ID/path to the source.
+5. Create temporary read-only-in-purpose composite using symlinks to original
+   containers plus patch. Confirm retoc resolves selected package IDs from the
+   patch (not originals), re-export these assets, compare exact DDS mip bytes,
+   and atomically publish the complete patch directory only if valid.
+
+Limits: 4 GiB per output file and post-extraction workspace limit, 128 MiB
+individual cooked file limit, 1200-second subprocess timeout; cancellation
+between safe steps. No automatic install. Unsupported format, source mismatch,
+conversion failure or verification failure prevents publication. Dry run
+does not build an overlay. Retoc's ability to resolve a composite is not proof
+the game will mount it, and its dependencies must resolve on your machine.
+Game-specific container priorities, engine forks, asset registries, split
+packages, custom compression, optional/memory-mapped bulk, encrypted/signed
+archives, and newer versions may block this approach. Wukong has not been
+tested.
+
+Tests use synthetic UTOC headers and a retoc test double for the complete
+pipeline, including deliberate ID/priority/DDS failures and no-publication
+guarantees. Optional actual round-trip test requires caller-supplied valid
+fixtures and executable:
+```sh
+NEUROVRAM_IOSTORE_DIR=/path/to/fixture/Paks \
+NEUROVRAM_RETOC=/path/to/retoc \
+NEUROVRAM_IOSTORE_VERSION=5.3 \
+NEUROVRAM_IOSTORE_FILTER=/Textures/T_Rock \
+NEUROVRAM_DDS_TOOL=/path/to/UE4-DDS-Tools/src/main.py \
+python3 -m unittest discover -s tests -v
+```
+
+Read-only inventory remains available:
+```sh
+python3 neurovram.py "/path/to/game" --ue5-inventory
+```
+
+References: [retoc CLI source](https://github.com/trumank/retoc/blob/master/retoc_cli/src/main.rs),
+[container ordering](https://github.com/trumank/retoc/blob/master/retoc/src/iostore.rs),
+[IoStore header structure](https://github.com/kboykboy2/TocPatcher/blob/main/Source/Unreal/IoStore.h),
+[Unreal container flags](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Core/EIoContainerFlags).
 
 ## Tests
 

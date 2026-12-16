@@ -1,48 +1,102 @@
-"""Conservative DDS mip optimizer; no runtime dependencies."""
-import argparse, pathlib, struct, json, os, tempfile
-def inspect(data):
-    if len(data)<128 or data[:4]!=b'DDS ' or struct.unpack_from('<I',data,4)[0]!=124: raise ValueError('not DDS')
-    h,w,_,depth,mips=struct.unpack_from('<5I',data,12)
-    caps2=struct.unpack_from('<I',data,112)[0]
-    if not w or not h or depth>1 or caps2: raise ValueError('unsupported resource')
-    if struct.unpack_from('<I',data,76)[0]!=32 or not struct.unpack_from('<I',data,80)[0]&4: raise ValueError('unsupported pixel format')
-    fmt=data[84:88]; start=128
-    blocks={b'DXT1':8,b'DXT3':16,b'DXT5':16,b'ATI1':8,b'ATI2':16,b'BC4U':8,b'BC5U':16}
-    if fmt==b'DX10':
-        if len(data)<148: raise ValueError('short DX10 header')
-        f,dim,misc,array,_=struct.unpack_from('<5I',data,128)
-        if dim!=3 or misc or array!=1: raise ValueError('unsupported DX10 resource')
-        b={71:8,72:8,74:16,75:16,77:16,78:16,80:8,81:8,83:16,84:16,95:16,96:16,98:16,99:16}.get(f); start=148
-    else: b=blocks.get(fmt)
-    if not b: raise ValueError('unsupported BC format')
-    mips=max(1,mips)
-    if mips>max(w,h).bit_length(): raise ValueError('invalid mip count')
-    sizes=[((max(1,w>>i)+3)//4)*((max(1,h>>i)+3)//4)*b for i in range(mips)]
-    if len(data)!=start+sum(sizes): raise ValueError('unexpected payload layout')
-    return w,h,mips,start,sizes
-def optimize(data,limit):
-    w,h,mips,start,sizes=inspect(data)
-    drop=0
-    while drop+1<mips and max(w>>drop,h>>drop)>limit: drop+=1
-    if not drop:return data
-    header=bytearray(data[:start])
-    struct.pack_into('<II',header,12,max(1,h>>drop),max(1,w>>drop))
-    struct.pack_into('<I',header,20,sizes[drop])
-    struct.pack_into('<I',header,28,mips-drop)
-    return bytes(header)+data[start+sum(sizes[:drop]):]
-def main():
-    p=argparse.ArgumentParser();p.add_argument('source',type=pathlib.Path);p.add_argument('--output',type=pathlib.Path);p.add_argument('--max-size',type=int,default=2048);a=p.parse_args()
+"""Offline DDS candidate selection. Source files are never written."""
+import argparse
+import json
+import pathlib
+import os
+import re
+import tempfile
+from dds import parse, COLOR, SRGB, NAMES
+from quality import decode, encode_bc1, measure
+from ue5 import inventory
+
+PROFILES={'quality':(.98,40.),'balanced':(.95,35.),'extreme':(.90,30.)}
+NON_COLOR=re.compile(r'(^|[^a-z0-9])(normal|norm|nrm|n|mask|orm|rma|roughness|metallic|ao|height|displacement|ui|font|lut|specular|opacity|alpha|detail)([^a-z0-9]|$)',re.I)
+
+def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False):
+    original=parse(data)
+    result={'format':NAMES[original.fmt],'width':original.width,'height':original.height,
+            'before_bytes':original.payload_bytes,'after_bytes':original.payload_bytes,'saved_bytes':0}
+    if original.fmt not in COLOR or original.alpha_mode in {2,4} or NON_COLOR.search(name):
+        return data,dict(result,reason='protected format, alpha semantics or filename')
+    min_ssim,min_psnr=PROFILES[profile]
+    reference=decode(original)
+    def accept(metrics):
+        return metrics['ssim']>=min_ssim and metrics['psnr_db']>=min_psnr and metrics['alpha_max_error']==0
+    best=data
+    for drop in range(len(original.levels)):
+        if drop and max(original.dimensions(drop-1))<=max_size:
+            break
+        image=decode(original,drop)
+        metrics=measure(reference,image)
+        if not accept(metrics): continue
+        options=[(original.build(drop=drop),metrics,'mip-only')]
+        if allow_bc1 and original.fmt in {74,75,77,78,98,99}:
+            target=72 if original.fmt in SRGB else 71
+            try:
+                levels=[encode_bc1(decode(original,i)) for i in range(drop,len(original.levels))]
+                candidate=original.build(drop,target,levels)
+                check=parse(candidate)
+                all_metrics=[measure(decode(original,drop+i),decode(check,i)) for i in range(len(levels))]
+                combined=measure(reference,decode(check))
+                if all(accept(m) for m in all_metrics) and accept(combined):
+                    options.append((candidate,combined,'bc1'+('+mip' if drop else '')))
+            except (OSError,ValueError):
+                pass
+        for candidate,score,method in options:
+            parsed=parse(candidate)
+            if parsed.payload_bytes<result['after_bytes']:
+                best=candidate
+                result.update(after_bytes=parsed.payload_bytes,
+                    saved_bytes=original.payload_bytes-parsed.payload_bytes,
+                    output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
+                    method=method,metrics=score)
+    return best,result
+
+def write_new(path,data,root):
+    # Reject existing output files and symlink components; publish only complete files.
+    if not path.resolve().is_relative_to(root): raise ValueError('output escapes root')
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if not path.resolve().is_relative_to(root): raise ValueError('output escapes root')
+    if any(p.is_symlink() for p in (path,*path.parents) if p!=root and p.is_relative_to(root)):
+        raise ValueError('symlink output path')
+    fd,tmp=tempfile.mkstemp(dir=path.parent,prefix='.neurovram-')
+    try:
+        with os.fdopen(fd,'wb') as stream:
+            stream.write(data);stream.flush();os.fsync(stream.fileno())
+        os.link(tmp,path) # exclusive: never overwrite
+    finally:
+        os.unlink(tmp)
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('source',type=pathlib.Path)
+    p.add_argument('--output',type=pathlib.Path)
+    p.add_argument('--max-size',type=int,default=2048,help='target size; quality gate may retain higher resolution')
+    p.add_argument('--profile',choices=PROFILES,default='balanced')
+    p.add_argument('--allow-bc1',action='store_true',help='opt in ONLY for verified color DDS sets; external engine format metadata may require updates')
+    p.add_argument('--ue5-inventory',action='store_true')
+    a=p.parse_args(argv)
     if a.max_size<1 or not a.source.is_dir():p.error('valid source directory and positive size required')
     root=a.source.resolve();out=a.output.resolve() if a.output else None
     if out and (out==root or root in out.parents or out in root.parents):p.error('output must be separate from source')
-    for f in root.rglob('*'):
+    if a.ue5_inventory:
+        for row in inventory(root):print(json.dumps(row))
+        return 0
+    total=0;changed=0;skipped=0
+    for f in sorted(root.rglob('*')):
         if f.is_symlink() or not f.is_file() or f.suffix.lower()!='.dds':continue
+        rel=f.relative_to(root)
         try:
-            raw=f.read_bytes();new=optimize(raw,a.max_size)
-            print(json.dumps({'file':str(f.relative_to(root)),'before':len(raw),'after':len(new),'saved':len(raw)-len(new)}))
-            if out and new!=raw:
-                dest=out/f.relative_to(root);dest.parent.mkdir(parents=True,exist_ok=True)
-                if not dest.resolve().is_relative_to(out):raise ValueError('output escapes root')
-                with dest.open('xb') as fp:fp.write(new)
-        except (ValueError,OSError) as e:print(json.dumps({'file':str(f),'skipped':str(e)}))
-if __name__=='__main__':main()
+            if not f.resolve().is_relative_to(root):raise ValueError('source escapes root')
+            if f.stat().st_size>128*1024*1024:raise ValueError('file exceeds 128 MiB safety limit')
+            raw=f.read_bytes()
+            new,row=choose(raw,str(rel),a.max_size,a.profile,a.allow_bc1)
+            if out and new!=raw:write_new(out/rel,new,out)
+            changed+=new!=raw;total+=row['saved_bytes']
+            print(json.dumps({'file':str(rel),**row}))
+        except (ValueError,OSError,NotImplementedError) as e:
+            skipped+=1;print(json.dumps({'file':str(rel),'skipped':str(e)}))
+    print(json.dumps({'summary':True,'changed_candidates':changed,'skipped':skipped,
+                      'potential_gpu_payload_saved_bytes':total,'dry_run':out is None}))
+    return 0
+if __name__=='__main__':raise SystemExit(main())

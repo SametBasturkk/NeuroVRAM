@@ -27,9 +27,9 @@ class App(tk.Tk):
         self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
         self.repak=tk.StringVar(value=resolve_binary('repak'))
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048')
-        self.bc1=tk.BooleanVar(False);self.permission=tk.BooleanVar(False)
+        self.bc1=tk.BooleanVar(value=False);self.permission=tk.BooleanVar(value=False)
         self.cooked_script=tk.StringVar(value=bundled_cooked() or '');self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value=resolve_binary('retoc'));self.asset_filter=tk.StringVar(value='')
-        self.progress=tk.DoubleVar(0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
+        self.progress=tk.DoubleVar(value=0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
         self.messages=queue.Queue();self.stop=threading.Event();self.running=False;self.last_output=None
         self._style();self._build();self.after(80,self._poll)

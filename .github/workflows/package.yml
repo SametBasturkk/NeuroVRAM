@@ -6,26 +6,32 @@ on:
 permissions:
   contents: read
 jobs:
-  arch-package:
+  linux-package:
     runs-on: ubuntu-latest
-    container: archlinux:base-devel
     steps:
-      - name: Install build dependencies
-        run: pacman -Syu --noconfirm --needed git python python-numpy python-pillow tk rust xorg-server-xvfb xorg-xauth
       - uses: actions/checkout@v4
-      - name: Build single Arch package
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare build environment
         run: |
-          useradd -m builder
-          chown -R builder:builder "$GITHUB_WORKSPACE"
-          runuser -u builder -- makepkg --noconfirm --cleanbuild
-      - name: Install and smoke test packaged tools
+          sudo apt-get update
+          sudo apt-get install -y zstd xvfb xauth python3-tk
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          python -m pip install -r requirements.txt
+      - name: Compile bundled tools
+        run: python scripts/build_bundle.py --output dist/NeuroVRAM
+      - name: Verify actual repak and GUI
         run: |
-          pacman -U --noconfirm ./neurovram-*.pkg.tar.zst
-          /opt/neurovram/bin/repak --help
-          /opt/neurovram/bin/retoc --help
-          PYTHONPATH=/opt/neurovram PATH="/opt/neurovram/bin:$PATH" xvfb-run -a python -m unittest discover -s tests -v
+          export PATH="$PWD/dist/NeuroVRAM/bin:$PATH"
+          repak --help
+          retoc --help
+          xvfb-run -a python -m unittest discover -s tests -v
+      - name: Build single pacman package
+        run: python scripts/package_arch.py dist/NeuroVRAM dist/neurovram-0.7.0-1-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: NeuroVRAM-CachyOS-x86_64
-          path: neurovram-*.pkg.tar.zst
+          path: dist/neurovram-*.pkg.tar.zst
           if-no-files-found: error

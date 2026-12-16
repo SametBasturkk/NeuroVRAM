@@ -28,7 +28,7 @@ separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
 is configured to produce a single `neurovram-0.7.0-1-x86_64.pkg.tar.zst` artifact
-on GitHub Actions after a successful push build. Download the artifact and
+on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
 extract the package, then install with `sudo pacman -U /path/to/neurovram-0.7.0-1-x86_64.pkg.tar.zst`.
 Only a successful workflow run means a compiled package is available. This
 environment has no Rust toolchain, so local native compilation was not verified.

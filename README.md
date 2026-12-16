@@ -1,13 +1,10 @@
-# NeuroVRAM Game Optimizer
+# NeuroVRAM
+Offline game texture optimizer for Linux. No Vulkan or runtime integration.
 
-Linux offline game asset optimization, targeting AMD BC-250 / RADV.
+Prototype: scan loose DDS BC textures and optionally export reduced mip chains without recompression. Original files remain untouched. Python 3.10+.
 
-## Roadmap
-- Read-only game and asset discovery.
-- Unreal Engine 5 asset adapters, starting with Black Myth: Wukong.
-- Native BCn texture optimization and mip reduction, preserving metadata.
-- Reversible mod packages, validation and backups.
-- Experimental Intel TSNC backend: requires compatible shader and asset-loader integration; not a drop-in texture format.
-- Measure actual GPU/UMA memory, frame times and image quality.
+`python3 neurovram.py /path/to/textures --max-size 2048`
 
-Status: project reset; implementation and hardware validation pending. No game files are modified by this repository yet.
+`python3 neurovram.py /path/to/textures --max-size 2048 --output /path/to/optimized`
+
+Output is a partial replacement tree, not a playable game package. AI quality scoring, BC encoding and UE5 archive extraction/repacking are planned, not implemented. No Intel TSNC runtime format support. Use only on offline games that permit modifications.

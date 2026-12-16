@@ -1,7 +1,3 @@
-build/
-.cache/
-backups/
+__pycache__/
 output/
-*.pak
-*.ucas
-*.utoc
+*.dds

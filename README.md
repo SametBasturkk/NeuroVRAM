@@ -291,3 +291,26 @@ Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four size
 - Add optional higher-quality encoders and more input formats.
 - Version-specific authorized UE asset export/import adapter with metadata validation.
 - Compare physical UMA memory, frame time and visual quality in real games.
+
+### Real-game benchmark (legacy Unreal PAK)
+
+`scripts/download_random_game.py` obtains the official free Linux release of
+[Random Game](https://ue4split.itch.io/random-game); the game's
+[September 2020 source revision](https://github.com/ue4split/random_game/blob/285f4e1436fafba219211a4e4ac5f6ed18617507/RandomGame.uproject)
+specifies UE 4.25. Downloaded game files and generated overlays are not published.
+The benchmark workflow uses the previously verified bundled repak binary.
+
+For your own unencrypted, unsigned legacy PAK, run:
+
+```sh
+python scripts/benchmark_game.py /path/to/game.pak /separate/new-output \
+    --ue-version 4.25 --max-size 512
+```
+
+It records per-profile measured DDS payload including unchanged exported textures,
+mean SSIM and PSNR of changed textures, elapsed runtime, original SHA-256,
+and byte-verified overlay round trip. Skipped or unsupported assets are excluded
+from the payload denominator, and reported separately. Only top mip removal is
+used for cooked textures; original format and sidecars are retained. A successful
+overlay round trip does not establish game launch compatibility or physical VRAM
+savings. Real GPU/game validation must be performed separately on supported hardware.

@@ -1,0 +1,46 @@
+name: Real Unreal game benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/benchmark_game.py'
+      - 'scripts/download_random_game.py'
+      - '.github/workflows/game-benchmark.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  random-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: NeuroVRAM-CachyOS-x86_64
+          run-id: 49899846893
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: benchmark-tools
+      - name: Prepare tools
+        run: |
+          python -m pip install -r requirements.txt requests beautifulsoup4
+          mkdir -p benchmark-tools/root
+          tar --zstd -xf benchmark-tools/*.pkg.tar.zst -C benchmark-tools/root
+          benchmark-tools/root/opt/neurovram/bin/repak --help
+      - name: Download official Linux game
+        run: python scripts/download_random_game.py game-download
+      - name: Benchmark Quality, Balanced, Extreme
+        run: |
+          pak=$(find game-download/original -iname '*.pak' -printf '%s %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          test -n "$pak"
+          python scripts/benchmark_game.py "$pak" benchmark-results --ue-version 4.25 --max-size 512 --repak "$PWD/benchmark-tools/root/opt/neurovram/bin/repak" --asset-regex 'RandomGame/Content/'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RandomGame-benchmark-metrics
+          path: benchmark-results/*.json
+          if-no-files-found: warn

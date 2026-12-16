@@ -30,6 +30,12 @@ class PackageTests(unittest.TestCase):
         r=optimize_archive(self.pak,adapter=self.fake,max_size=32)
         self.assertEqual(r['cooked_entries'],1);self.assertEqual(len(r['changed']),1)
         self.assertFalse(self.output.exists());self.assertIsNone(self.fake.packed)
+    def test_benchmark_filter_and_unchanged(self):
+        self.fake.original["Textures/normal.dds"]=fixture()
+        r=optimize_archive(self.pak,adapter=self.fake,max_size=32,asset_filter=lambda n: "normal" in n)
+        self.assertEqual(r["changed"],[])
+        self.assertEqual(len(r["unchanged"]),1)
+        self.assertEqual(r["unchanged"][0]["saved_bytes"],0)
     def test_overlay(self):
         r=optimize_archive(self.pak,self.output,adapter=self.fake,max_size=32)
         self.assertTrue(r['verified']);self.assertEqual(self.pak.read_bytes(),b'original')

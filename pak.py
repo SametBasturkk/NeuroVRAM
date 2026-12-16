@@ -87,7 +87,7 @@ def fingerprint(path):
     s=path.stat()
     return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None,cooked_tools=None):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -112,7 +112,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     for name in names:safe_entry(name)
     report={'source':str(source),'mount':mount,'version':version,
             'entries':len(names),'dds_entries':0,'cooked_entries':0,'cooked_attempted':0,'cooked_verified':0,
-            'changed':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
+            'changed':[],'unchanged':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
             'output':None,'verified':False}
     with tempfile.TemporaryDirectory(prefix='neurovram-pak-') as tmp:
         staging=Path(tmp)/'staging';staging.mkdir()
@@ -123,6 +123,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             if ext in {'.uasset','.uexp','.ubulk','.uptnl'}:
                 report['cooked_entries']+=1
             if ext!='.dds':continue
+            if asset_filter and not asset_filter(name):continue
             report['dds_entries']+=1
             # Extraction failures abort the entire job (encrypted entry,
             # unsupported compression, corrupt source etc.).
@@ -133,7 +134,9 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             except (ValueError,OSError,NotImplementedError) as exc:
                 report['skipped'].append({'file':name,'reason':str(exc)})
                 continue
-            if new==raw:continue
+            if new==raw:
+                report['unchanged'].append(dict(row,file=name))
+                continue
             row.update(file=name,source_sha256=digest(raw),output_sha256=digest(new))
             report['changed'].append(row)
             report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
@@ -150,6 +153,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             for name in names:
                 check_cancel()
                 if PurePosixPath(name).suffix.lower()!='.uasset':continue
+                if asset_filter and not asset_filter(name):continue
                 base=name[:-7]
                 members={ext:by_name[(base+ext).casefold()] for ext in COMPANIONS if (base+ext).casefold() in by_name}
                 report['cooked_attempted']+=1
@@ -162,7 +166,10 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
                 except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
                     report['skipped'].append({'file':name,'reason':str(exc)})
                     continue
-                if replacement is None:continue
+                if replacement is None:
+                    if 'before_bytes' in row:report['unchanged'].append(row)
+                    else:report['skipped'].append(row)
+                    continue
                 report['cooked_verified']+=1
                 report['changed'].append(row)
                 report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']

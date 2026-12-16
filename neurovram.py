@@ -13,7 +13,7 @@ PROFILES={'quality':(.98,40.),'balanced':(.95,35.),'extreme':(.90,30.),'maximum'
 NON_COLOR=re.compile(r'(^|[^a-z0-9])(normal|norm|nrm|n|mask|orm|rma|roughness|metallic|ao|height|displacement|ui|font|lut|specular|opacity|alpha|detail)([^a-z0-9]|$)',re.I)
 
 # Protect concatenated map names too (e.g. ChairNORMALS, Metalness).
-NON_COLOR_BASENAME=re.compile(r'normal|norm$|nrm$|rough|metal|specular|specu?$|occlusion|opacity|transparen|transp$|mask|height|displacement|bump|gloss|refl|ref[0-9]+l$|depth|lightmap|shadowmap|alpha|emiss|glow|magic|logo|controller|godray|builtdata|subsurface|sub$|(?:^|_)(?:m|ao|n)$',re.I)
+NON_COLOR_BASENAME=re.compile(r'normal|norm$|nrm$|rough|metal|specular|specu?$|occlusion|opacity|op$|transparen|transp$|mask|height|displacement|bump|gloss|refl|ref[0-9]+l$|depth|lightmap|shadowmap|alpha|emiss|glow|magic|logo|controller|godray|builtdata|subsurface|sub$|(?:^|_)(?:m|ao|n)$',re.I)
 
 def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None):
     original=parse(data)

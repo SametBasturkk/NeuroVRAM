@@ -30,7 +30,8 @@ jobs:
           test -n "$pak"
           python scripts/benchmark_game.py "$pak" benchmark-results --ue-version 4.21 --max-size 128 --workers 4 --profiles quality balanced extreme maximum --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/Attic/Props/[^/]+/(?:[^/]+/)*[^/]*(?:diffuse|albedo|basecolor)[^/]*\.uasset$'
           python scripts/benchmark_game.py "$pak" benchmark-serial --ue-version 4.21 --max-size 128 --workers 1 --profiles extreme --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/Attic/Props/[^/]+/(?:[^/]+/)*[^/]*(?:diffuse|albedo|basecolor)[^/]*\.uasset$'
-          python scripts/benchmark_game.py "$pak" benchmark-wide --ue-version 4.21 --max-size 64 --workers 4 --profiles extreme maximum --bulk-only --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
+          python scripts/benchmark_game.py "$pak" benchmark-wide --ue-version 4.21 --max-size 64 --workers 4 --profiles quality balanced extreme maximum --bulk-only --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
+          python scripts/benchmark_game.py "$pak" benchmark-all --ue-version 4.21 --max-size 64 --workers 4 --profiles maximum --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,4 +40,5 @@ jobs:
             benchmark-results/*.json
             benchmark-serial/*.json
             benchmark-wide/*.json
+            benchmark-all/*.json
           if-no-files-found: warn

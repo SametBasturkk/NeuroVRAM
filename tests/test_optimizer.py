@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(choose(raw,'T_rock_normal.dds',32,allow_bc1=True)[0],raw)
     def test_concatenated_semantic_names(self):
         raw=fixture()
-        for name in ('ChairNORMALS','Metalness','CarpetTransparency','BookSpecular','ClockREFLECTION','GamesRefl','GramophoneREF2L','LampGLOW','DeskLock1Magic','EndingLogo','RippedPaintingNorm','T_Burst_M'):
+        for name in ('ChairNORMALS','Metalness','CarpetTransparency','BookSpecular','ClockREFLECTION','GamesRefl','GramophoneREF2L','LampGLOW','DeskLock1Magic','EndingLogo','RippedPaintingNorm','RippedPaintingOp','T_Burst_M'):
             self.assertEqual(choose(raw,name+'.dds',32,profile='maximum')[0],raw)
     def test_metric_early_rejection(self):
         a=Image.new('RGBA',(64,64),(0,0,0,255))

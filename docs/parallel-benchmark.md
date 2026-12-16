@@ -41,3 +41,64 @@ a missing .ubulk now triggers a shallower candidate retry, not an unsafe
 overlay or silent loss of the measured baseline.
 
 Raw preliminary data: [parallel-scaling-metrics.json](parallel-scaling-metrics.json).
+
+## Final broader bulk scan — 8 workers, 64-pixel target
+
+The finalized fallback/protection code evaluated 216 packages; 214 exported
+texture payloads are included in **every** profile (82088448 bytes, 78.29
+MiB). Two multi-texture packages were skipped consistently.
+Means refer to changed textures only.
+
+| Profile | Changed | Saved bytes | Saved % | Mean SSIM | Mean PSNR dB | Time (s) | Sidecar retry attempts |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Quality | 4 | 1474560 | 1.7963 | 0.991060 | 44.3841 | 10.643 | 0 |
+| Balanced | 10 | 3080192 | 3.7523 | 0.971939 | 40.9499 | 12.860 | 2 |
+| Extreme | 24 | 11943936 | 14.5501 | 0.931368 | 36.6157 | 19.272 | 7 |
+| Maximum | 33 | 14467072 | 17.6238 | 0.912309 | 34.0787 | 20.660 | 13 |
+
+The final audit also protects filenames ending in Op (possible opacity map).
+All four overlays were written separately and repak verified the complete
+entry sets and hashes. The Maximum profile saves 3784704 more payload bytes
+than the guarded pre-fallback Maximum run, while the denominator is now
+consistent. The exact source PAK SHA-256 remained unchanged:
+`df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185`.
+No runtime or GPU integration. Payload reduction does not establish physical
+VRAM reduction or game compatibility.
+
+[Bulk summary](parallel-bulk-metrics.json) · [Bulk detail](parallel-bulk-details.json).
+
+## Final scan of all project content cooked packages
+
+Maximum, 8 workers, target 64, all packages under WhatNeverWas/Content
+(not Engine/Content): 1074 attempted, 247 measurable texture payloads
+(89137808 bytes = 85.01 MiB), 783 packages not supported textures,
+42 unsupported BC formats, 2 multiple-texture exports. Of measured textures,
+33 changed and 214 stayed unchanged, including protected maps. Payload after:
+74670736 bytes = 71.21 MiB; saved 14467072 bytes = 13.80 MiB
+(**16.2300%**), mean SSIM 0.912309, PSNR 34.0787 dB. Runtime 44.517 s.
+13 sidecar fallback attempts. New overlay 1974912 bytes; every one of its
+99 entries was verified, and the full-content and bulk-only Maximum
+overlays had identical entry hashes. Original PAK SHA-256 unchanged.
+Physical VRAM, performance, and game launch remain untested.
+
+Reproduction (local official downloaded PAK, trusted repak binary on PATH):
+
+```sh
+python scripts/benchmark_game.py /path/to/WhatNeverWas-LinuxNoEditor.pak /separate/new-output \
+  --ue-version 4.21 --max-size 64 --workers 8 --profiles maximum \
+  --asset-regex '^WhatNeverWas/Content/'
+```
+
+[Full-content raw summary](parallel-full-game-metrics.json).
+
+### Automated tests
+
+64 tests, 62 passed locally with the actual repak binary and the official
+UE5.0 cooked regression sample; two skipped (X11 unavailable locally,
+real IoStore fixture/retoc unavailable). GitHub Tests workflow
+[49908204951](https://github.com/SametBasturkk/NeuroVRAM/actions/runs/49908204951)
+passed the 0.8 implementation before the last opacity-name protection,
+including live Tk smoke test (61 passed / 3 skipped on that runner).
+Regression coverage includes bounded execution, deterministic results,
+cancellation and extraction failures without publication, sidecar fallback,
+unknown sidecar rejection and exact alpha quality gates.

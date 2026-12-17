@@ -71,3 +71,23 @@ deferred, 9,254,400 bytes (8.83 MiB) saved; 26,263,168 bytes available.
 The greedy minimum-savings selection may overshoot by the last texture.
 All four assets and complete overlay verified, original hash unchanged.
 28.854 s. See [v10-budget-metrics.json](v10-budget-metrics.json).
+
+## Initial four-profile comparison (before endpoint refinement and scalar extension)
+
+| Profile | v0.9 savings MiB | v0.10 savings MiB | Changed textures | Mean SSIM | PSNR dB | Seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| maximum | 23.379 | 25.047 | 56 | 0.928825 | 35.3543 | 97.127 |
+| extreme | 19.113 | 19.983 | 40 | 0.945064 | 37.2486 | 106.874 |
+| balanced | 3.406 | 3.820 | 16 | 0.981041 | 41.7705 | 89.013 |
+| quality | 1.562 | 1.562 | 5 | 0.992211 | 45.3970 | 79.264 |
+
+All four overlays passed readback and source SHA-256 remained identical. See [initial profile metrics](v10-initial-profiles.json). Final Maximum regression reproduced the same metrics; later scalar extension independently passed synthetic cooked round-trip and real budget subset test.
+
+## Package
+
+Built single x86_64 pacman archive, 27,328,063 bytes, SHA-256
+`a8adc5aeaf76ebe76eec3bc1c5b39b1b7be99916ace82911cd670bced4ad0489`.
+Archive metadata, both native tool paths, new modules and packaged CLI help
+verified on the build host. Native CachyOS installation and GUI display not
+tested on this host. Package documents the full four-profile benchmark;
+this checksum is recorded in the repository after building.

@@ -80,7 +80,7 @@ def parse(data):
     if not (1<=w<=MAX_DIM and 1<=h<=MAX_DIM) or depth>1 or u32(data,112) or u32(data,8)&0x800000:
         raise ValueError('unsupported resource or dimensions')
     if u32(data,76)!=32 or not u32(data,80)&4:
-        raise ValueError('only block-compressed DDS is supported')
+        raise ValueError('only FourCC BC or tightly packed DX10 RGBA8/BGRA8 DDS is supported')
     fourcc=data[84:88]
     dx10=fourcc==b'DX10'
     start=148 if dx10 else 128
@@ -92,7 +92,7 @@ def parse(data):
             raise ValueError('unsupported DX10 resource')
     else:
         fmt=LEGACY.get(fourcc)
-    if fmt not in BLOCK and fmt not in RAW: raise ValueError('unsupported BC format')
+    if fmt not in BLOCK and fmt not in RAW: raise ValueError('unsupported DDS format')
     if fmt in RAW and (not dx10 or (u32(data,8)&8 and u32(data,20)!=w*4)):
         raise ValueError('unsupported raw DDS row pitch')
     mips=max(1,mips)

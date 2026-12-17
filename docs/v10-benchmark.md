@@ -34,7 +34,40 @@ python scripts/benchmark_game.py "$PAK" /tmp/v10-benchmark --ue-version 4.21 \
   --allow-cooked-bc1 --adaptive --advanced --asset-regex '^WhatNeverWas/Content/'
 ```
 
-89 unit tests, 86 passed, 3 skipped on the build host (optional external
+90 unit tests, 87 passed, 3 skipped on the build host (optional external
 fixtures and display). Tests include exact constant collapse on rectangle,
 authored mip mismatch protection, resampling, alpha protection, deterministic
 BC1 refinement, budget selection and whole-group PAK publication.
+
+
+## BC1 endpoint refinement regression and new channel candidate
+
+The fully instrumented Maximum rerun with BC1 refinement (3 RAM-limited
+workers due to concurrent benchmark load) reproduced exactly the initial
+Maximum payload, SSIM, PSNR and number of changes. 115.309 seconds,
+259.36 MiB sampled process-tree peak RSS. See
+[v10-regression-maximum.json](v10-regression-maximum.json).
+This rerun predates the additional BC3/BC7 red-only scalar BC4 candidate.
+
+A new synthetic red-only BC3 map, using a temporary real UE4.21 cooked
+serializer template, converted 349,552 to 174,776 bytes without dimension
+change, with exact quality (SSIM 1, PSNR 99 cap), original hash and real
+PAK readback verified. Other channels must match the destination defaults
+exactly in every source mip. The legacy serializer supports BC3/BC7 to BC4
+only through the existing restricted single-Texture2D retarget path.
+The BC7 path still requires real cooked fixture coverage.
+See [v10-scalar-fixture.json](v10-scalar-fixture.json).
+
+Coverage audit of the real benchmark: 783 skipped packages did not export
+a supported texture, two produced multiple texture exports. These counts
+are not 785 known texture optimization opportunities; the first category
+includes non-texture assets. See [v10-coverage.json](v10-coverage.json).
+
+## Real PAK savings budget
+
+Re-evaluated 56 previously changed candidates with current source and the
+bundled native repak. For a target of 4 MiB, 4 textures selected, 52
+deferred, 9,254,400 bytes (8.83 MiB) saved; 26,263,168 bytes available.
+The greedy minimum-savings selection may overshoot by the last texture.
+All four assets and complete overlay verified, original hash unchanged.
+28.854 s. See [v10-budget-metrics.json](v10-budget-metrics.json).

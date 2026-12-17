@@ -50,7 +50,7 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
         if max(original.dimensions(drop-1))<=max_size or (max_drop is not None and drop>max_drop):break
         drops.append(drop)
     can_convert=allow_bc1 and not semantic and original.fmt in ({74,75,77,78,98,99}|(RAW if adaptive else set()))
-    channel_convert=adaptive and allow_bc1 and semantic and original.fmt in {28,87,83}
+    channel_convert=adaptive and allow_bc1 and semantic and (original.fmt in {28,87,83} or (advanced and semantic=='scalar' and original.fmt in {77,98}))
     if not drops and not can_convert and not channel_convert and not advanced:return data,dict(result,reason='already within target or no removable mips')
     reference=decode(original)
     def accept(metrics):

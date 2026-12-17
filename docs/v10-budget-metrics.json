@@ -1,0 +1,12 @@
+{
+  "potential_gpu_payload_saved_bytes": 9254400,
+  "target_saved_bytes": 4194304,
+  "available_saved_bytes": 26263168,
+  "target_met": true,
+  "verified": true,
+  "cooked_verified": 4,
+  "selected": 4,
+  "deferred": 52,
+  "source_sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "elapsed_seconds": 28.85366315300007
+}

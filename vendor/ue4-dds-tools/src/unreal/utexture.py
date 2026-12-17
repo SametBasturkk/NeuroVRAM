@@ -487,7 +487,7 @@ class Utexture:
         if (asset.is_ucas or asset.version < "4.16" or
                 len(asset.exports) != 1 or asset.get_main_class_name() != "Texture2D" or
                 not self.is_2d() or self.is_light_map or self.has_uptnl or
-                (self.pixel_format, target) not in {("PF_DXT5","PF_DXT1"),("PF_BC7","PF_DXT1"),("PF_B8G8R8A8","PF_DXT1"),("PF_B8G8R8A8","PF_DXT5"),("PF_B8G8R8A8","PF_BC4"),("PF_B8G8R8A8","PF_BC5"),("PF_BC5","PF_BC4")} or
+                (self.pixel_format, target) not in {("PF_DXT5","PF_DXT1"),("PF_BC7","PF_DXT1"),("PF_B8G8R8A8","PF_DXT1"),("PF_B8G8R8A8","PF_DXT5"),("PF_B8G8R8A8","PF_BC4"),("PF_B8G8R8A8","PF_BC5"),("PF_BC5","PF_BC4"),("PF_DXT5","PF_BC4"),("PF_BC7","PF_BC4")} or
                 not 0 <= self.pixel_format_name_id < len(asset.name_list) or
                 str(asset.name_list[self.pixel_format_name_id]) != self.pixel_format):
             raise RuntimeError("Unsupported legacy BC1 format change")

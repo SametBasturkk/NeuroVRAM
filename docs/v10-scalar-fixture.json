@@ -1,0 +1,51 @@
+{
+  "synthetic_pixels": true,
+  "profile": "balanced",
+  "template": "WhatNeverWas/Content/Attic/Props/Books/BookDIFFUSE",
+  "game_sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "fixture_sha256": "26d39894f8830a22396003cb353801ee5d38d7e68e0bd58d4684e751ef1b7e2d",
+  "overlay_verified": true,
+  "elapsed_seconds": 1.309433791000174,
+  "changed": [
+    {
+      "format": "BC3",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 349552,
+      "after_bytes": 174776,
+      "saved_bytes": 174776,
+      "output_format": "BC4",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc4",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0,
+        "semantic_kind": "scalar",
+        "min_channel_psnr_db": 99.0,
+        "max_channel_error": 0.0,
+        "semantic_p95_limit": 6,
+        "fraction_above_p95_limit": 0.0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorScalarRoughness.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "28b67ea31f8d744fe46a814c1ee8e83158c625b3529d2146c568622e426c0788",
+        ".uexp": "177d56a29b098a1742b6902bcb159464c8e09f23f6b463f3bad970f610605878",
+        ".ubulk": "9ddf8bed36553e3b573acf2c3ee75de2241eceb713c0bbcd0b204cf10335682e"
+      },
+      "output_hashes": {
+        ".uasset": "fbc30625e7be154ab1297184e870b008063453b7dc324bce986d76a5c8559f96",
+        ".uexp": "e871553298ef5c83b6a84e3b78b65a5608bd30cce46f873a379ac047fc93f6d9",
+        ".ubulk": "efd419210e80391738e06ebd80ce9b3e5a0e4b43e34b48e44ab2ad22bd85718d"
+      },
+      "roundtrip_verified": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "entries": 3586,
+  "cooked_attempted": 1074,
+  "measured": 289,
+  "skipped_reasons": {
+    "not a supported texture asset": 783,
+    "multiple texture exports unsupported": 2
+  },
+  "multiple_texture_exports": [
+    "WhatNeverWas/Content/Maps/Attic5_BuiltData.uasset",
+    "WhatNeverWas/Content/Maps/MainMenu_BuiltData.uasset"
+  ]
+}

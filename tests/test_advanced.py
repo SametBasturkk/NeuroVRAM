@@ -35,6 +35,18 @@ class AdvancedTests(unittest.TestCase):
         raw=raw_fixture(color=(255,0,0,128),mips=1)
         out,_=choose(raw,'albedo.dds',32,adaptive=True,advanced=True)
         self.assertEqual(raw,out)
+    def test_scalar_bc3_to_bc4(self):
+        images=[]
+        for i in range(4):
+            w=64>>i;im=Image.new('RGBA',(w,w),(255,0,0,255));im.paste((0,0,0,255),(0,0,w//2,w));images.append(im)
+        raw=fixture(images=images)
+        out,row=choose(raw,'rock_roughness.dds',64,allow_bc1=True,adaptive=True,advanced=True)
+        self.assertEqual(parse(out).fmt,80)
+        self.assertEqual(row['saved_bytes'],parse(raw).payload_bytes//2)
+        # Nondefault green channel cannot be removed.
+        raw=fixture(color=(255,255,0,255))
+        out,_=choose(raw,'rock_roughness.dds',64,allow_bc1=True,adaptive=True,advanced=True)
+        self.assertEqual(parse(out).fmt,77)
     def test_bc1_refinement_valid(self):
         from advanced import refine_bc1
         from quality import encode_bc1

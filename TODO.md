@@ -145,6 +145,8 @@ checks, exact serializer/archive round trip and original integrity checks.
   resampling candidates for loose DDS and selected legacy cooked assets.
 - [x] Vectorized opaque BC1 endpoint refinement fallback and per-PAK
   payload savings target, wired into GUI and CLI.
+- [x] Restricted red-only BC3/BC7 to BC4 candidate (BC3 real serializer fixture; BC7 fixture pending).
+- [x] Coverage audit and real PAK minimum-savings subset test.
 - [ ] Real BC-250 rendering/VRAM validation; material metadata evidence,
   HDR BC6H/BC7 encoders, native SIMD and persistent cache remain open.
 - [ ] Real UE5 IoStore support and advanced format/size retargeting remain

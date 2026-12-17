@@ -439,6 +439,7 @@ python3 batch.py /path/to/game --output /separate/output --ue-version 4.21 \
   original top-level reference must also pass. Only explicitly identified
   color or supported semantic maps with opaque alpha participate. Existing
   mip-only and format conversion results remain candidates.
+- Red-only BC3/BC7 scalar maps can additionally target BC4 if other decoded channels equal target defaults in every mip. BC3 synthetic cooked round-trip verified; BC7 real cooked coverage pending.
 - Optional opaque BC1 endpoint least-squares refinement uses vectorized NumPy
   and only accepts the result after the normal decoded quality gate. This is
   not a handwritten AVX2 encoder.

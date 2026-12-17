@@ -77,7 +77,7 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
         # Only explicitly named color maps, and every source mip must be opaque.
         bc1_gate='disabled'
         if allow_cooked_bc1:
-            if adaptive and previous.fmt in {28,87,83} and semantic_kind(name,previous.fmt) and previous.alpha_mode not in {2,4}:
+            if adaptive and (previous.fmt in {28,87,83} or (advanced and previous.fmt in {77,98} and semantic_kind(name,previous.fmt)=='scalar')) and semantic_kind(name,previous.fmt) and previous.alpha_mode not in {2,4}:
                 bc1_gate='eligible'
             elif previous.fmt not in ({77,78,98,99}|(RAW if adaptive else set())):
                 bc1_gate='not_bc3_or_bc7'
@@ -108,7 +108,7 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
                 if fallbacks:row['reason']='no safe mip candidate preserves original sidecar set'
                 return None,row
             if converted and (not eligible or (previous.fmt,updated.fmt) not in
-                              {(77,71),(78,72),(98,71),(99,72),(87,71),(87,77),(91,72),(91,78),(28,71),(28,77),(29,72),(29,78),(28,80),(28,83),(87,80),(87,83),(83,80)}):
+                              {(77,71),(78,72),(98,71),(99,72),(87,71),(87,77),(91,72),(91,78),(28,71),(28,77),(29,72),(29,78),(28,80),(28,83),(87,80),(87,83),(83,80),(77,80),(98,80)}):
                 raise ValueError('unsupported cooked format change')
             if not validated:
                 tools.validate(asset,original);check();validated=True

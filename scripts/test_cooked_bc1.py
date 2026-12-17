@@ -27,6 +27,7 @@ def main():
     p.add_argument('pak',type=Path)
     p.add_argument('--repak')
     p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--advanced-scalar',action='store_true',help='test only new BC3 red-only scalar to BC4')
     a=p.parse_args()
     source=a.pak.resolve()
     if a.output.resolve().is_relative_to(source.parent):
@@ -50,7 +51,8 @@ def main():
         raw=parse((exported/'texture.dds').read_bytes())
         assert raw.fmt==77
         fixture=root/'fixture';fixture.mkdir()
-        for case,fmt in (("BC3",77),("BC7",98),("Binary",77),("RawOpaque",87),("RawContinuous",87),("Roughness",87),("Normal",87)):
+        cases=(("ScalarRoughness",77),) if a.advanced_scalar else (("BC3",77),("BC7",98),("Binary",77),("RawOpaque",87),("RawContinuous",87),("Roughness",87),("Normal",87))
+        for case,fmt in cases:
             asset=Uasset(str(original/'texture.uasset'),version='4.21')
             tex,=asset.get_texture_list()
             if fmt==77:
@@ -59,6 +61,8 @@ def main():
                     buf=BytesIO()
                     w,h=raw.dimensions(i)
                     image=Image.new('RGBA',(w,h),(71,131,191,255))
+                    if case=='ScalarRoughness':
+                        image=Image.new('RGBA',(w,h),(255,0,0,255));image.paste((0,0,0,255),(0,0,max(1,w//2),h))
                     if case=='Binary':
                         image=Image.new('RGBA',(w,h),(0,0,0,0))
                         image.paste((255,0,0,255),(0,0,max(1,w//2),h))
@@ -96,10 +100,12 @@ def main():
         fixture_hash=sha256(fixture_pak)
         start=time.monotonic()
         report=optimize_archive(fixture_pak,root/'output'/'fixture_P.pak',adapter=adapter,cooked_tools=tool,
-                                profile='balanced',max_size=8192,allow_cooked_bc1=True,adaptive=True,workers=2)
-        assert report['verified'] and len(report['changed'])==7, report
+                                profile='balanced',max_size=8192,allow_cooked_bc1=True,adaptive=True,advanced=a.advanced_scalar,workers=2)
+        assert report['verified'] and len(report['changed'])==len(cases), report
         for row in report['changed']:
-            if 'Roughness' in row['file']:
+            if a.advanced_scalar:
+                assert row['output_format']=='BC4' and row['saved_bytes']*2==row['before_bytes']
+            elif 'Roughness' in row['file']:
                 assert row['output_format']=='BC4' and row['saved_bytes']>row['before_bytes']*.8
             elif 'Normal' in row['file']:
                 assert row['output_format']=='BC5' and row['saved_bytes']>row['before_bytes']*.7

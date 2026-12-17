@@ -1,4 +1,7 @@
 import os
+import subprocess
+import sys
+from pathlib import Path
 import unittest
 from gui import readable_bytes,App
 
@@ -7,6 +10,14 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(readable_bytes(1024**2),'1.0 MiB')
     @unittest.skipUnless(os.environ.get('DISPLAY'),'X11 display unavailable')
     def test_desktop_smoke(self):
+        # Tcl objects must be collected on their creating thread. Run the
+        # actual widget smoke in its own process so later worker tests cannot
+        # trigger Tk finalizers off the GUI thread.
+        root=Path(__file__).resolve().parents[1]
+        code="import sys; sys.path.insert(0,'tests'); from test_gui import GuiTests; GuiTests()._smoke(); import gc; gc.collect()"
+        subprocess.run([sys.executable,'-c',code],cwd=root,check=True,timeout=30)
+
+    def _smoke(self):
         app=App()
         try:
             app.update()

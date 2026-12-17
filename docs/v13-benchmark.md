@@ -45,3 +45,12 @@ Array/cube tests use synthetic DDS (DX10 arrays, legacy and DX10 cubes,
 cube arrays), plus independent vendored DDS load/save and mock cooked
 round-trip. They do not demonstrate actual engine launch or shipping
 cooked array/cube compatibility. Virtual textures remain unmodified.
+
+## Independent replay of the initial result
+The first v0.13 algorithm was reconstructed from the v0.12 bundle and the
+recorded coverage-only changes, then run on the same source with two workers.
+Exactly reproduced **82 changed**, **31,702,448 bytes / 25.1891303%**,
+SSIM 0.9367169, PSNR 35.497015 dB, and 9,793,507-byte verified overlay.
+The original hash was unchanged. Timing 223.238 s was measured concurrently
+with the final candidate run, so it is not a clean timing comparison.
+[Replay JSON](v13-initial-replay.json).

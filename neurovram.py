@@ -33,7 +33,7 @@ def semantic_kind(name,fmt):
     return None
 
 
-def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False):
+def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
     original=parse(data)
     result={'format':NAMES[original.fmt],'width':original.width,'height':original.height,
             'before_bytes':original.payload_bytes,'after_bytes':original.payload_bytes,'saved_bytes':0}
@@ -51,7 +51,7 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
         drops.append(drop)
     can_convert=allow_bc1 and not semantic and original.fmt in ({74,75,77,78,98,99}|(RAW if adaptive else set()))
     channel_convert=adaptive and allow_bc1 and semantic and original.fmt in {28,87,83}
-    if not drops and not can_convert and not channel_convert:return data,dict(result,reason='already within target or no removable mips')
+    if not drops and not can_convert and not channel_convert and not advanced:return data,dict(result,reason='already within target or no removable mips')
     reference=decode(original)
     def accept(metrics):
         return metrics is not None and metrics['ssim']>=min_ssim and metrics['psnr_db']>=min_psnr and metrics['alpha_max_error']==0
@@ -124,6 +124,13 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
                              if target in {71,72} else encode_bc3(img))
                     d=parse(original.build(i,target,[payload]))
                     m=measure(img,decode(d),min_psnr=min_psnr,exact_alpha=True)
+                    if advanced and target in {71,72} and not accept(m) and kinds[i]=='opaque':
+                        from advanced import refine_bc1
+                        alternative=refine_bc1(img,payload)
+                        if alternative!=payload:
+                            alt=parse(original.build(i,target,[alternative]))
+                            metric=measure(img,decode(alt),min_psnr=min_psnr,exact_alpha=True)
+                            if accept(metric):payload,m=alternative,metric
                     levels[i]=(payload,accept(m))
                 return levels[i]
             for drop in reversed([0]+drops):
@@ -139,6 +146,14 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
                         break
                 except (OSError,ValueError):
                     continue
+    if advanced and adaptive and max_drop is None:
+        from advanced import candidates
+        color=not protected and bool(COLOR_NAME.search(pathlib.PurePosixPath(name).stem))
+        def assess(a,b):
+            return semantic_measure(a,b,semantic,profile) if semantic else measure(a,b,min_psnr=min_psnr,exact_alpha=True)
+        for candidate,score,method,drop in candidates(original,reference,max_size=max_size,profile=profile,
+                allow_bc1=allow_bc1,semantic=semantic,color=color,measure=assess,accept=accept,current_bytes=result['after_bytes']):
+            record(candidate,score,method,drop)
     if best==data:result['reason']='no candidate passed quality gates'
     return best,result
 
@@ -157,13 +172,13 @@ def cache_stats():
     with _CACHE_LOCK:
         return dict(hits=_CACHE_HITS,misses=_CACHE_MISSES,entries=len(_CACHE),bytes=_CACHE_BYTES)
 
-def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False):
+def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
     global _CACHE_BYTES,_CACHE_HITS,_CACHE_MISSES
     stem=pathlib.PurePosixPath(name).stem
     policy=(bool(NON_COLOR.search(name)),bool(NON_COLOR_BASENAME.search(stem)),
             bool(CRITICAL_MAP.search(name)),bool(COLOR_NAME.search(stem)),
             bool(NORMAL_MAP.search(stem)),bool(SCALAR_MAP.search(stem)))
-    key=(hashlib.sha256(data).digest(),policy,max_size,profile,allow_bc1,max_drop,adaptive)
+    key=(hashlib.sha256(data).digest(),policy,max_size,profile,allow_bc1,max_drop,adaptive,advanced)
     with _CACHE_LOCK:
         hit=_CACHE.get(key)
         if hit is not None:
@@ -171,7 +186,7 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
             output,row,weight=hit
             return (data if output is None else output),deepcopy(row)
         _CACHE_MISSES+=1
-    output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive)
+    output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
     stored=None if output==data else output
     weight=(len(stored) if stored is not None else 0)+2048
     if weight<=2*1024**2:
@@ -205,6 +220,7 @@ def main(argv=None):
     p.add_argument('--profile',choices=PROFILES,default='balanced')
     p.add_argument('--allow-bc1',action='store_true',help='opt in ONLY for verified color DDS sets; external engine format metadata may require updates')
     p.add_argument('--adaptive',action='store_true',help='experimental semantic mip and binary-alpha optimization')
+    p.add_argument('--advanced',action='store_true',help='opt-in constant collapse and intermediate resolution candidates (also requires --adaptive)')
     p.add_argument('--ue5-inventory',action='store_true')
     a=p.parse_args(argv)
     if a.max_size<1 or not a.source.is_dir():p.error('valid source directory and positive size required')
@@ -221,7 +237,7 @@ def main(argv=None):
             if not f.resolve().is_relative_to(root):raise ValueError('source escapes root')
             if f.stat().st_size>128*1024*1024:raise ValueError('file exceeds 128 MiB safety limit')
             raw=f.read_bytes()
-            new,row=choose(raw,str(rel),a.max_size,a.profile,a.allow_bc1,adaptive=a.adaptive)
+            new,row=choose(raw,str(rel),a.max_size,a.profile,a.allow_bc1,adaptive=a.adaptive,advanced=a.advanced)
             if out and new!=raw:write_new(out/rel,new,out)
             changed+=new!=raw;total+=row['saved_bytes']
             print(json.dumps({'file':str(rel),**row}))

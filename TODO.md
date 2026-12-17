@@ -138,3 +138,14 @@ game renders correctly. No physical VRAM/FPS benefit has been established.
 Do not promise a target saving or universal compatibility. Each new
 optimization requires a verified payload calculation, per-texture quality
 checks, exact serializer/archive round trip and original integrity checks.
+
+## v0.10 advanced optimization implementation
+
+- [x] Opt-in exact constant, intermediate-resolution and hybrid BCn
+  resampling candidates for loose DDS and selected legacy cooked assets.
+- [x] Vectorized opaque BC1 endpoint refinement fallback and per-PAK
+  payload savings target, wired into GUI and CLI.
+- [ ] Real BC-250 rendering/VRAM validation; material metadata evidence,
+  HDR BC6H/BC7 encoders, native SIMD and persistent cache remain open.
+- [ ] Real UE5 IoStore support and advanced format/size retargeting remain
+  unverified and disabled.

@@ -51,7 +51,7 @@ class CookedTools:
     def inject_bc1(self,asset,texture,output):
         self.run(asset,'inject',output,texture,convert_bc1=True)
 
-def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False,adaptive=False):
+def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False,adaptive=False,advanced=False):
     """files: extension -> bytes. Return verified legacy asset group or no change."""
     if '.uasset' not in files or any(e not in COMPANIONS for e in files):
         raise ValueError('unsupported cooked asset group')
@@ -98,7 +98,7 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
         optimized=root/'replacement.dds'
         candidate=edit/'texture.uasset'
         while True:
-            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop,adaptive=adaptive)
+            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
             updated=parse(new)
             converted=previous.fmt!=updated.fmt
             row.update(file=name,asset_type='legacy-cooked',format_preserved=not converted,
@@ -124,7 +124,11 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
                     raise ValueError('unsafe serializer output')
                 if actual!=expected:
                     if expected-actual=={'texture.ubulk'} and not actual-expected:
-                        fallbacks+=1;max_drop=row['mip_drop']-1
+                        fallbacks+=1
+                        if row['method'] in {'constant-exact','adaptive-resample','hybrid-resample'}:
+                            advanced=False;max_drop=None
+                            shutil.rmtree(edit);edit.mkdir();check();continue
+                        max_drop=row['mip_drop']-1
                         shutil.rmtree(edit);edit.mkdir();check()
                         if converted and row['mip_drop']==0:
                             eligible=False;max_drop=None;bc1_rejected='BC1 would remove bulk sidecar'
@@ -140,7 +144,13 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
                     raise ValueError('round-trip DDS payload mismatch')
                 break
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
-                if not converted or isinstance(exc,InterruptedError):raise
+                if isinstance(exc,InterruptedError):raise
+                if advanced and row['method'] in {'constant-exact','adaptive-resample','hybrid-resample'}:
+                    advanced=False;max_drop=None
+                    for directory in (edit,verify):
+                        shutil.rmtree(directory);directory.mkdir()
+                    check();continue
+                if not converted:raise
                 bc1_rejected=str(exc);eligible=False;max_drop=None
                 for directory in (edit,verify):
                     shutil.rmtree(directory);directory.mkdir()

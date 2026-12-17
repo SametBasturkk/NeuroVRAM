@@ -58,7 +58,7 @@ def summarize(report, elapsed):
     changed = report['changed']
     return {
         'entries': report['entries'], 'cooked_attempted': report['cooked_attempted'],
-        'textures_measured': len(rows), 'textures_changed': len(changed),
+        'textures_measured': len(rows), 'textures_changed': len(changed), 'method_counts':dict(Counter(r.get('method','unknown') for r in changed)),
         'bc1_gate_counts': dict(Counter(r.get('bc1_gate','not_applicable') for r in rows)),
         'semantic_mip_count':sum(r.get('method')=='semantic-mip' for r in changed),
         'semantic_saved_bytes':sum(r['saved_bytes'] for r in changed if r.get('method')=='semantic-mip'),
@@ -88,6 +88,7 @@ def main():
     p.add_argument('--profiles',nargs='+',choices=PROFILES,default=['quality','balanced','extreme'])
     p.add_argument('--allow-no-changes',action='store_true',help='accept a measured no-op when safety gates reject all candidates')
     p.add_argument('--adaptive',action='store_true')
+    p.add_argument('--advanced',action='store_true')
     p.add_argument('--allow-cooked-bc1',action='store_true')
     p.add_argument('--bulk-only',action='store_true',help='only cooked assets with a .ubulk sidecar')
     p.add_argument('--asset-regex', default='.*', help='Explicit benchmark subset (all by default)')
@@ -108,7 +109,7 @@ def main():
     result = {'source': pak.name, 'source_bytes': pak.stat().st_size,
               'sha256_before': original_hash, 'ue_version': a.ue_version,
               'max_size': a.max_size, 'asset_regex': a.asset_regex, 'workers':worker_count(a.workers),'bulk_only':a.bulk_only,
-              'allow_cooked_bc1':a.allow_cooked_bc1,'adaptive':a.adaptive,
+              'allow_cooked_bc1':a.allow_cooked_bc1,'adaptive':a.adaptive,'advanced':a.advanced,
               'gpu_device_present': Path('/dev/dri').exists(),
               'gpu_vram_measured': False, 'game_launch_tested': False, 'profiles': {}}
     for profile in dict.fromkeys(a.profiles):
@@ -117,7 +118,7 @@ def main():
         with PeakRSS() as rss:
             report = optimize_archive(pak, a.output / (profile+'_P.pak'), adapter=adapter,
                                       cooked_tools=tools, profile=profile, max_size=a.max_size,
-                                      asset_filter=match,workers=a.workers,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive)
+                                      asset_filter=match,workers=a.workers,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced)
         summary = summarize(report, time.monotonic()-start)
         summary['sampled_peak_process_tree_rss_bytes']=rss.peak
         summary['cache_hits']=cache_stats()['hits']-cached['hits']

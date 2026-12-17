@@ -39,12 +39,13 @@ class DDS:
     def dimensions(self,i):
         return max(1,self.width>>i),max(1,self.height>>i)
 
-    def build(self, drop=0, fmt=None, levels=None):
+    def build(self, drop=0, fmt=None, levels=None, *, dimensions=None):
         if not 0<=drop<len(self.levels):
             raise ValueError('invalid mip offset')
         fmt=self.fmt if fmt is None else fmt
         levels=self.levels[drop:] if levels is None else tuple(levels)
-        w,h=self.dimensions(drop)
+        w,h=self.dimensions(drop) if dimensions is None else dimensions
+        if not (1<=w<=self.width and 1<=h<=self.height):raise ValueError("invalid output dimensions")
         if not levels or len(levels)>max(w,h).bit_length():
             raise ValueError('invalid output mip count')
         if any(len(b)!=size(max(1,w>>i),max(1,h>>i),fmt)

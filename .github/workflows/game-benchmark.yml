@@ -8,7 +8,7 @@ permissions:
 jobs:
   what-never-was:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,6 +42,10 @@ jobs:
         run: |
           pak=$(find game-download/original -iname 'WhatNeverWas-LinuxNoEditor.pak' -print -quit)
           python scripts/benchmark_game.py "$pak" benchmark-adaptive --ue-version 4.21 --max-size 64 --workers 4 --profiles quality balanced extreme maximum --allow-cooked-bc1 --adaptive --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
+      - name: Advanced v0.10 full-game profiles
+        run: |
+          pak=$(find game-download/original -iname 'WhatNeverWas-LinuxNoEditor.pak' -print -quit)
+          python scripts/benchmark_game.py "$pak" benchmark-v10 --ue-version 4.21 --max-size 64 --workers 4 --profiles quality balanced extreme maximum --allow-cooked-bc1 --adaptive --advanced --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -55,4 +59,5 @@ jobs:
             benchmark-bc1-only/*.json
             benchmark-bc1-fixture.json
             benchmark-adaptive/*.json
+            benchmark-v10/*.json
           if-no-files-found: warn

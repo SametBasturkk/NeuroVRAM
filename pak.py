@@ -154,7 +154,7 @@ def bounded_map(fn,jobs,workers,stop):
             stop.set()
             for future in pending:future.cancel()
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0,target_saved_bytes=0):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -169,6 +169,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             raise ValueError('output must be a new .pak file')
         if output.resolve().is_relative_to(source.parent):
             raise ValueError('output must be outside the source PAK directory')
+    if not isinstance(target_saved_bytes,int) or target_saved_bytes<0:raise ValueError('invalid target savings')
     workers=worker_count(workers)
     stop=threading.Event()
     def stopped():return stop.is_set() or bool(cancel and cancel())
@@ -183,10 +184,11 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     report={'source':str(source),'mount':mount,'version':version,
             'entries':len(names),'workers':workers,'dds_entries':0,'cooked_entries':0,'cooked_attempted':0,'cooked_verified':0,
             'changed':[],'unchanged':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
-            'output':None,'verified':False}
+            'output':None,'verified':False,'target_saved_bytes':target_saved_bytes}
     with tempfile.TemporaryDirectory(prefix='neurovram-pak-') as tmp:
         staging=Path(tmp)/'staging';staging.mkdir()
         hashes={}
+        groups={}
         jobs=[]
         by_name={name.casefold():name for name in names}
         from cooked import process_asset,COMPANIONS
@@ -208,7 +210,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             check_cancel()
             if members is None:
                 raw=adapter.get(source,mount,name)
-                try:new,row=choose(raw,name,max_size,profile,allow_bc1,adaptive=adaptive)
+                try:new,row=choose(raw,name,max_size,profile,allow_bc1,adaptive=adaptive,advanced=advanced)
                 except (ValueError,OSError,NotImplementedError) as exc:
                     return 'skipped',{'file':name,'reason':str(exc)},{}
                 row.update(file=name)
@@ -218,7 +220,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             # Any extraction failure aborts the whole archive, as before.
             original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
             try:
-                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive)
+                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive,advanced=advanced)
             except InterruptedError:raise
             except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
                 return 'skipped',{'file':name,'reason':str(exc)},{}
@@ -235,6 +237,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
                 if state!='changed':continue
                 report['cooked_verified']+=int(bool(row.get('roundtrip_verified')))
                 report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
+                groups[row['file']]=tuple(replacement)
                 for name,data in replacement.items():
                     hashes[name]=digest(data)
                     if output:
@@ -245,6 +248,23 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             results.close()
         # Worker pool is fully joined; cancellation remains caller-owned.
         stop.clear()
+        if target_saved_bytes:
+            from budget import select
+            all_rows=report['changed'];kept=select(all_rows,target_saved_bytes)
+            keep={r['file'] for r in kept}
+            report['available_saved_bytes']=report['potential_gpu_payload_saved_bytes']
+            report['changed']=[r for r in all_rows if r['file'] in keep]
+            for row in all_rows:
+                if row['file'] in keep:continue
+                for name in groups[row['file']]:
+                    del hashes[name]
+                    if output:staging.joinpath(*safe_entry(name).parts).unlink()
+                deferred={k:v for k,v in row.items() if k not in {'output_format','output_width','output_height','metrics','method','output_sha256','output_hashes','roundtrip_verified','format_preserved','mip_drop'}}
+                deferred.update(after_bytes=row['before_bytes'],saved_bytes=0,candidate_saved_bytes=row['saved_bytes'],reason='not selected by per-PAK savings budget')
+                report['unchanged'].append(deferred)
+            report['potential_gpu_payload_saved_bytes']=sum(r['saved_bytes'] for r in kept)
+            report['cooked_verified']=sum(bool(r.get('roundtrip_verified')) for r in kept)
+            report['target_met']=report['potential_gpu_payload_saved_bytes']>=target_saved_bytes
         if fingerprint(source)!=before:raise ValueError('source archive changed during inspection')
         if not output or not hashes:return report
         output.parent.mkdir(parents=True,exist_ok=True)
@@ -280,6 +300,8 @@ def main(argv=None):
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
     p.add_argument('--adaptive',action='store_true',help='experimental semantic mip and binary-alpha optimization')
+    p.add_argument('--target-saved-mib',type=int,default=0,help='select a low-distortion subset until estimated payload savings target; 0=all')
+    p.add_argument('--advanced',action='store_true',help='constant and intermediate resize (requires --adaptive)')
     p.add_argument('--allow-cooked-bc1',action='store_true',help='experimental opaque legacy cooked color BC3/BC7 to BC1')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
@@ -291,7 +313,7 @@ def main(argv=None):
         script=a.cooked_tool or (bundled_cooked() if a.ue_version else None)
         cooked=CookedTools(script,a.ue_version or '') if script else None
         result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
-            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,cooked_tools=cooked,workers=a.workers)
+            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced,cooked_tools=cooked,workers=a.workers,target_saved_bytes=a.target_saved_mib*1024**2)
         print(json.dumps(result,indent=2))
         return 0
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:

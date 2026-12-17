@@ -1,4 +1,4 @@
-# NeuroVRAM 0.8 — parallel offline game texture optimizer
+# NeuroVRAM 0.10 — parallel offline game texture optimizer
 
 Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 
@@ -27,11 +27,10 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.9.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.10.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.9.0-1-x86_64.pkg.tar.zst`.
-Only a successful workflow run means a compiled package is available. This
-environment has no Rust toolchain, so local native compilation was not verified.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.10.0-1-x86_64.pkg.tar.zst`.
+Only a successful workflow run means a compiled package is available. Native tools were compiled and the v0.9 package was verified on the Linux build host; native CachyOS installation remains unverified.
 
 A relocatable developer bundle is also available via
 `python3 scripts/build_bundle.py`; it contains compiled CLIs, Python source,
@@ -118,7 +117,7 @@ Do not enable format conversion on unknown game data: materials, asset metadata,
 | balanced | 0.95 | 35 dB |
 | extreme | 0.90 | 30 dB |
 
-Existing mip levels are evaluated after bilinear reconstruction at original resolution. The target size is not forced when quality fails. Optional CPU BC1 re-encoding uses Pillow's native encoder; all retained mips and the combined top-level result must pass the quality gate. Nonopaque BC1 conversions are rejected; alpha error must be zero. DDS DX10 color-space tags are preserved. Protected filename patterns and BC4/5/6H formats are skipped. Filename-based protection is heuristic, not semantic detection. SSIM is averaged in 8x8 RGB windows using code values (not a trained model or a guarantee of visual equivalence). No new mip generation or BC7/BC4/BC5 encoding is implemented.
+Existing mip levels are evaluated after bilinear reconstruction at original resolution. The target size is not forced when quality fails. Optional CPU BC1 re-encoding uses Pillow's native encoder; all retained mips and the combined top-level result must pass the quality gate. Nonopaque BC1 conversions are rejected; alpha error must be zero. DDS DX10 color-space tags are preserved. Protected filename patterns and BC4/5/6H formats are skipped. Filename-based protection is heuristic, not semantic detection. SSIM is averaged in 8x8 RGB windows using code values (not a trained model or a guarantee of visual equivalence). This describes the default path; opt-in adaptive BC4/BC5 support and v0.10 resampling are described below. BC7 and BC6H encoders are not implemented.
 
 JSON-lines report includes before/after BC payload, dimensions, selected method and quality scores. Savings refer to block payload only, not measured allocation, actual GPU residency, archive size or FPS. A 4K BC7 texture with complete mips may save ~50% if converted to BC1 at equal resolution, or ~75% if its top mip is safely removed. Actual savings depend on content and game loading.
 
@@ -422,3 +421,37 @@ python batch.py /path/to/game --output /path/to/separate-output \
 
 See [adaptive benchmark](docs/adaptive-benchmark.md). This is offline payload
 reduction, not measured physical BC-250 VRAM or runtime compatibility.
+
+
+## v0.10 advanced candidate search (experimental, opt-in)
+
+```sh
+python3 batch.py /path/to/game --output /separate/output --ue-version 4.21 \
+  --profile maximum --max-size 64 --workers 4 --allow-cooked-bc1 --adaptive --advanced
+```
+
+- Exact constant maps: all original decoded mips must have identical opaque
+  RGBA values. Preserve original format and aspect ratio; the smallest
+  proportionate dimensions with both axes at least four are considered.
+- Intermediate resolutions: 62.5% and 75% of selected original mip sizes,
+  with a bounded search. Each corresponding authored mip is independently
+  resampled (linear-light for sRGB), encoded and quality-gated; the complete
+  original top-level reference must also pass. Only explicitly identified
+  color or supported semantic maps with opaque alpha participate. Existing
+  mip-only and format conversion results remain candidates.
+- Optional opaque BC1 endpoint least-squares refinement uses vectorized NumPy
+  and only accepts the result after the normal decoded quality gate. This is
+  not a handwritten AVX2 encoder.
+- Legacy cooked assets retain exact sidecar sets and re-export validation.
+  If the advanced candidate fails serialization, fall back to v0.9 choices.
+  IoStore does not enable advanced candidates. Game launch still unverified.
+- Set `--target-saved-mib 16` on the PAK or batch CLI for a per-PAK
+  estimated payload savings goal. The GUI exposes the same control.
+  A deterministic greedy low-distortion subset of quality-gated candidates
+  is selected; the last candidate can exceed the goal, and an unattainable
+  goal is reported. This is not a global VRAM budget or residency guarantee.
+  Loose DDS and IoStore are not subject to this per-PAK selection.
+- HDR BC6H encoding, BC7 encoding, explicit material dependency analysis,
+  persistent cache and real GPU testing remain future work.
+
+See [v0.10 development results](docs/v10-benchmark.md).

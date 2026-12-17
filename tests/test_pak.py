@@ -26,6 +26,15 @@ class PackageTests(unittest.TestCase):
         self.pak=self.game/'game.pak';self.pak.write_bytes(b'original')
         self.output=self.root/'patch.pak'
         self.fake=FakeRepak({'Textures/albedo.dds':fixture(),'asset.uasset':b'cooked','note.txt':b'other'})
+    def test_budget_publishes_only_selected_groups(self):
+        assets={f'Textures/albedo{i}.dds':fixture() for i in range(3)}
+        fake=FakeRepak(assets)
+        r=optimize_archive(self.pak,self.output,adapter=fake,max_size=32,target_saved_bytes=1)
+        self.assertTrue(r['target_met']);self.assertTrue(r['verified'])
+        self.assertEqual(len(r['changed']),1);self.assertEqual(len(r['unchanged']),2)
+        self.assertEqual(set(fake.packed),{r['changed'][0]['file']})
+        self.assertEqual(r['available_saved_bytes'],3*r['potential_gpu_payload_saved_bytes'])
+        self.assertEqual(self.pak.read_bytes(),b'original')
     def test_dry_run(self):
         r=optimize_archive(self.pak,adapter=self.fake,max_size=32)
         self.assertEqual(r['cooked_entries'],1);self.assertEqual(len(r['changed']),1)

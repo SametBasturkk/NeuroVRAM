@@ -9,7 +9,7 @@ from dds import parse, RAW
 def decode(dds,i=0):
     if dds.fmt in RAW:
         w,h=dds.dimensions(i)
-        return Image.frombytes('RGBA',(w,h),dds.levels[i],'raw','BGRA' if dds.fmt in {87,91} else 'RGBA')
+        return Image.frombytes('RGBA',(w,h),bytes(dds.levels[i]),'raw','BGRA' if dds.fmt in {87,91} else 'RGBA')
     payload=dds.build(drop=i,levels=(dds.levels[i],))
     # Pillow does not decode every DXGI sRGB alias. The BC bitstream is
     # identical; normalize only the temporary decoder header, never the output.

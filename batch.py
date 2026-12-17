@@ -87,7 +87,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
                 dest=session/'iostore-patches'/rel/'NeuroVRAM-patch' if session else None
                 row=optimize_iostore(path,dest,retoc=iostore_adapter or Retoc(retoc),cooked_tools=cooked_tools,
                     version=ue_version,asset_filter=asset_filter,profile=profile,max_size=max_size,
-                    progress=lambda msg:event(type='detail',message=msg),cancel=stopped,workers=workers,adaptive=adaptive)
+                    progress=lambda msg:event(type='detail',message=msg),cancel=stopped,workers=workers,adaptive=adaptive,advanced=advanced,allow_cooked_bc1=allow_cooked_bc1)
                 report['iostore_jobs'].append(row)
                 report['changed']+=len(row['changed'])
                 report['payload_saved_bytes']+=row['payload_saved_bytes']
@@ -164,7 +164,7 @@ def main():
     p.add_argument('--repak')
     p.add_argument('--adaptive',action='store_true',help='experimental semantic mip and binary-alpha optimization')
     p.add_argument('--target-saved-mib',type=int,default=0,help='per-PAK estimated payload savings target; 0=all')
-    p.add_argument('--advanced',action='store_true',help='constant collapse and intermediate resize (requires --adaptive; legacy PAK/loose only)')
+    p.add_argument('--advanced',action='store_true',help='constant collapse and intermediate resize (requires --adaptive; experimental UE5.0 too)')
     p.add_argument('--allow-cooked-bc1',action='store_true',help='experimental opaque legacy cooked color BC3/BC7 to BC1')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')

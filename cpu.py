@@ -25,3 +25,20 @@ def pixel_error(a,b):
     s=ctypes.c_uint64();m=ctypes.c_uint32()
     _lib.nv_metric(a.ctypes.data,b.ctypes.data,a.shape[0]*a.shape[1],ctypes.byref(s),ctypes.byref(m))
     return s.value,m.value
+
+def encode_bcn(image,fmt,*,binary=False,scalar=False):
+    """Native candidate; returns None on older/missing library. RGBA8 view
+    passed directly when contiguous; output allocated exactly once in C."""
+    if _lib is None or not hasattr(_lib,'nv_encode'):return None
+    from dds import size
+    fmt={72:71,78:77}.get(fmt,fmt)
+    if fmt not in {71,77,80,83}:return None
+    a=np.ascontiguousarray(np.asarray(image.convert('RGBA') if image.mode!='RGBA' else image,dtype=np.uint8))
+    w,h=image.size
+    out=np.empty(size(w,h,fmt),dtype=np.uint8)
+    fn=_lib.nv_encode
+    fn.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_void_p,ctypes.c_size_t]
+    fn.restype=ctypes.c_int
+    if fn(a.ctypes.data,w,h,fmt,int(binary),int(scalar),out.ctypes.data,out.nbytes):
+        raise ValueError('native BCn encoder rejected input')
+    return out.tobytes()

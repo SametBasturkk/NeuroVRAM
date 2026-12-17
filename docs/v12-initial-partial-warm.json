@@ -1,0 +1,59 @@
+{
+  "source": "WhatNeverWas-LinuxNoEditor.pak",
+  "source_bytes": 542400919,
+  "sha256_before": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "ue_version": "4.21",
+  "max_size": 64,
+  "asset_regex": "^WhatNeverWas/Content/",
+  "workers": 2,
+  "bulk_only": false,
+  "allow_cooked_bc1": true,
+  "adaptive": true,
+  "advanced": true,
+  "gpu_device_present": false,
+  "gpu_vram_measured": false,
+  "game_launch_tested": false,
+  "profiles": {
+    "maximum": {
+      "entries": 3586,
+      "cooked_attempted": 1074,
+      "textures_measured": 289,
+      "textures_changed": 61,
+      "method_counts": {
+        "adaptive-resample": 16,
+        "mip-only": 32,
+        "semantic-mip": 12,
+        "hybrid-resample": 1
+      },
+      "bc1_gate_counts": {
+        "eligible": 66,
+        "not_bc3_or_bc7": 128,
+        "protected_or_unconfirmed_color": 73,
+        "nonopaque_source_mip": 22
+      },
+      "semantic_mip_count": 12,
+      "semantic_saved_bytes": 1654784,
+      "converted_count": 1,
+      "converted_saved_bytes": 7984640,
+      "cooked_verified": 61,
+      "skipped": 785,
+      "sidecar_fallback_attempts": 21,
+      "before_bytes": 125857652,
+      "after_bytes": 98273028,
+      "saved_bytes": 27584624,
+      "saved_percent": 21.91731973515603,
+      "mean_ssim_changed": 0.9310416504923719,
+      "mean_psnr_db_changed": 35.415611784719225,
+      "elapsed_seconds": 116.488,
+      "overlay_verified": true,
+      "overlay_bytes": 5089714,
+      "sampled_peak_process_tree_rss_bytes": 155996160,
+      "cache_hits": 2,
+      "disk_hits": 308,
+      "disk_misses": 1074,
+      "disk_writes": 1074,
+      "disk_errors": 0
+    }
+  },
+  "sha256_after": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185"
+}

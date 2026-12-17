@@ -11,6 +11,7 @@ import re
 import tempfile
 from dds import parse, COLOR, SRGB, NAMES, RAW, size
 from quality import decode, encode_bc1, measure, alpha_kind, semantic_measure, encode_bc3, encode_bc4, encode_bc5
+from cpu import encode_bcn
 from ue5 import inventory
 
 PROFILES={'quality':(.98,40.),'balanced':(.95,35.),'extreme':(.90,30.),'maximum':(.85,27.)}
@@ -34,7 +35,7 @@ def semantic_kind(name,fmt):
 
 
 def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
-    original=parse(data)
+    original=parse(data,view=True)
     result={'format':NAMES[original.fmt],'width':original.width,'height':original.height,
             'before_bytes':original.payload_bytes,'after_bytes':original.payload_bytes,'saved_bytes':0}
     classified=semantic_kind(name,original.fmt) if adaptive else None
@@ -95,7 +96,13 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
                             if original.fmt==83 and target==80:
                                 payload=b''.join(original.levels[i][j:j+8] for j in range(0,len(original.levels[i]),16))
                             check=parse(original.build(i,target,[payload]))
-                            verified[i]=(payload,semantic_measure(im,decode(check),semantic,profile))
+                            score=semantic_measure(im,decode(check),semantic,profile)
+                            if advanced and not accept(score):
+                                alternative=encode_bcn(im,target)
+                                if alternative is not None:
+                                    trial=semantic_measure(im,decode(parse(original.build(i,target,[alternative]))),semantic,profile)
+                                    if accept(trial):payload,score=alternative,trial
+                            verified[i]=(payload,score)
                         payload,score=verified[i]
                         if not accept(score):break
                         payloads.append(payload)
@@ -131,6 +138,11 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
                             alt=parse(original.build(i,target,[alternative]))
                             metric=measure(img,decode(alt),min_psnr=min_psnr,exact_alpha=True)
                             if accept(metric):payload,m=alternative,metric
+                    if advanced and not accept(m):
+                        alternative=encode_bcn(img,target,binary=adaptive)
+                        if alternative is not None:
+                            trial=measure(img,decode(parse(original.build(i,target,[alternative]))),min_psnr=min_psnr,exact_alpha=True)
+                            if accept(trial):payload,m=alternative,trial
                     levels[i]=(payload,accept(m))
                 return levels[i]
             for drop in reversed([0]+drops):
@@ -194,7 +206,7 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
         parts,row=cached
         try:
             output=data if parts is None else parts['dds']
-            before,after=parse(data),parse(output)
+            before,after=parse(data,view=True),parse(output,view=True)
             if (row['before_bytes'],row['after_bytes'],row['saved_bytes'])!=(before.payload_bytes,after.payload_bytes,before.payload_bytes-after.payload_bytes) or after.payload_bytes>before.payload_bytes:
                 raise ValueError('cache metric mismatch')
         except (KeyError,ValueError,TypeError):cached=None

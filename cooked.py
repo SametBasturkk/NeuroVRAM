@@ -190,7 +190,9 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
             if cancel and cancel():raise InterruptedError('cancelled')
             return replacement,row
     replacement,row=_process_asset(name,files,tools,**options)
+    # Finished verified asset is a resumable checkpoint even if cancellation
+    # arrived after the final round-trip. Never cache exceptions/partial output.
+    if not row.get("bc1_rejected"):
+        diskcache.put(key,row,replacement)
     if cancel and cancel():raise InterruptedError('cancelled')
-    # Do not persist transient serializer failures; only completed calls.
-    diskcache.put(key,row,replacement)
     return replacement,row

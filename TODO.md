@@ -165,3 +165,15 @@ checks, exact serializer/archive round trip and original integrity checks.
 - [ ] P0-01/P0-02: physical BC-250 VRAM, UMA, FPS and game launch regression.
 - [ ] P0-04: native CachyOS install/uninstall (artifact built on Linux host).
 - HDR is intentionally out of scope. No runtime integration.
+
+## v0.12 progress
+
+- [x] Experimental UE5.0 IoStore BC3/BC7 -> BC1/BC4, BGRA8 -> BC5, and
+  adaptive intermediate resolution on genuine cooked metadata with derived payloads.
+- [x] Native unsigned BC1/3/4/5 candidate encoder, AVX2 and scalar parity.
+- [x] Immutable mip views, aggregate group limits, weighted IoStore dispatch,
+  completed-group resume checkpoint and tests.
+- [ ] Real full UE5 game launch and other UE5 versions, production asset coverage.
+- [ ] End-to-end zero-copy (external serializers still copy); true physical
+  VRAM and FPS measurements on AMD BC-250; native CachyOS install/uninstall.
+- [ ] Quality improvement with stronger BC endpoint optimization; not HDR.

@@ -30,3 +30,8 @@ Cargo build requires access to Cargo registries. No upstream git fetch needed. A
 - UE4-DDS-Tools preserves bounded, zero-only legacy header padding emitted by
   Retoc for split UE5 assets; any nonzero unexpected bytes still fail closed.
   Real UE5.0 sample round-trip verified; other versions not established.
+
+- UE5.0 Retoc-reconstructed legacy assets may have a partial export-name
+  prefix followed by import names. Format retargeting extends the prefix
+  without renumbering existing names; strict metadata verification and
+  composite DDS round-trip remain mandatory.

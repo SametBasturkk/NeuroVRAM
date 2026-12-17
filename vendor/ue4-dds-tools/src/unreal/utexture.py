@@ -502,9 +502,17 @@ class Utexture:
             # UE5 tracks the name-map prefix referenced by exports; do not
             # change unknown prefix layouts or historical generation metadata.
             if hasattr(header, "referenced_names_count"):
-                if header.referenced_names_count != index:
+                count = header.referenced_names_count
+                if count == index:
+                    header.referenced_names_count = index + 1
+                elif (asset.version == "5.0" and not header.is_official()
+                      and 0 < count <= index and self.pixel_format_name_id < count):
+                    # Retoc appends legacy import names after the Zen export
+                    # prefix. Extend the prefix without reordering any existing
+                    # names so to-zen retains the newly referenced format FName.
+                    header.referenced_names_count = index + 1
+                else:
                     raise RuntimeError("Unsupported referenced name-map layout")
-                header.referenced_names_count += 1
             if header.generation_data[-1] not in (0, index):
                 raise RuntimeError("Unsupported generation name count")
             if header.generation_data[-1] == index:
@@ -513,6 +521,13 @@ class Utexture:
             name.update(target, update_hash=True)
             asset.name_list.append(name)
             header.inc_file_size(4 + len(target) + 1 + 4)
+        header = asset.header
+        if hasattr(header, "referenced_names_count") and index >= header.referenced_names_count:
+            if (asset.version != "5.0" or header.is_official() or
+                    not 0 < header.referenced_names_count <= len(asset.name_list) or
+                    self.pixel_format_name_id >= header.referenced_names_count):
+                raise RuntimeError("Unsupported referenced name-map layout")
+            header.referenced_names_count = index + 1
         self.pixel_format_name_id = index
         self.pixel_format = target
         self.__update_format()

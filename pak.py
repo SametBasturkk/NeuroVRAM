@@ -138,7 +138,7 @@ def worker_count(requested=0):
     memory=max(1,(memory_available()-reserve)//(1536*1024**2))
     return min(requested or 4,cpu,memory)
 
-def bounded_map(fn,jobs,workers,stop):
+def bounded_map(fn,jobs,workers,stop,*,weight=None):
     """Ordered results; reduce new work under pressure, at least one job."""
     if workers==1:
         for job in jobs:
@@ -148,20 +148,32 @@ def bounded_map(fn,jobs,workers,stop):
     iterator=iter(jobs)
     with ThreadPoolExecutor(max_workers=workers,thread_name_prefix='neurovram') as pool:
         pending=deque()
-        exhausted=False
+        exhausted=False;next_job=None;queued_weight=0
         try:
             while pending or not exhausted:
                 if stop.is_set():raise InterruptedError('cancelled')
                 cap=worker_count(workers)
+                # Known extraction sizes (IoStore) bound estimated in-flight
+                # work as well as count. The reserve is independent of this
+                # heuristic; a single asset may progress to avoid deadlock.
+                reserve=(2048 if is_bc250() else 512)*1024**2
+                budget=max(0,(memory_available()-reserve)//2) if weight else 0
                 while not exhausted and len(pending)<cap:
-                    try:job=next(iterator)
-                    except StopIteration:
-                        exhausted=True;break
-                    pending.append(pool.submit(fn,job))
-                if pending:yield pending.popleft().result()
+                    if next_job is None:
+                        try:
+                            job=next(iterator);next_job=(job,max(0,int(weight(job))) if weight else 0)
+                        except StopIteration:
+                            exhausted=True;break
+                    job,cost=next_job
+                    if pending and weight and queued_weight+cost>budget:break
+                    pending.append((pool.submit(fn,job),cost));queued_weight+=cost;next_job=None
+                if pending:
+                    future,cost=pending.popleft()
+                    try:yield future.result()
+                    finally:queued_weight-=cost
         finally:
             stop.set()
-            for future in pending:future.cancel()
+            for future,_ in pending:future.cancel()
 
 def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0,target_saved_bytes=0):
     from neurovram import choose
@@ -229,7 +241,12 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
                 row.update(source_sha256=digest(raw),output_sha256=digest(new))
                 return 'changed',row,{name:new}
             # Any extraction failure aborts the whole archive, as before.
-            original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
+            original={};aggregate=0
+            for ext,member in members.items():
+                data=adapter.get(source,mount,member);aggregate+=len(data)
+                if aggregate>LIMIT:
+                    return 'skipped',{'file':name,'reason':'aggregate cooked asset exceeds safety limit'},{}
+                original[ext]=data
             try:
                 replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive,advanced=advanced)
             except InterruptedError:raise

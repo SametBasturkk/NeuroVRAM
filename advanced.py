@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 from dds import parse, size, RAW, SRGB, BLOCK
 from quality import decode, encode_bc1, encode_bc3, encode_bc4, encode_bc5
+from cpu import encode_bcn
 
 def resize_opaque(image, dimensions, srgb=False):
     if image.size == dimensions: return image
@@ -52,7 +53,7 @@ def candidates(original,reference,*,max_size,profile,allow_bc1,semantic,color,me
                 if dims[0]<=w and dims[1]<=h and size(*dims,original.fmt)<current_bytes:
                     if original.fmt in RAW:
                         block=Image.new('RGBA',dims,reference.getpixel((0,0))).tobytes('raw','BGRA' if original.fmt in {87,91} else 'RGBA')
-                    else:block=original.levels[0][:BLOCK[original.fmt]]*((dims[0]+3)//4)*((dims[1]+3)//4)
+                    else:block=bytes(original.levels[0][:BLOCK[original.fmt]])*((dims[0]+3)//4)*((dims[1]+3)//4)
                     candidate=original.build(levels=[block],dimensions=dims)
                     restored=decode(parse(candidate))
                     if restored.getextrema()==extrema:
@@ -95,14 +96,22 @@ def candidates(original,reference,*,max_size,profile,allow_bc1,semantic,color,me
                 src=decode(original,i+m)
                 dimensions=(max(1,x>>m),max(1,y>>m))
                 image=resize_opaque(src,dimensions,original.fmt in SRGB)
+                # Preserve existing encoder as first candidate; native BCn
+                # gives a second independent quality-gated encoding option.
                 payload=encode(image,fmt)
-                single=parse(original.build(fmt=fmt,levels=[payload],dimensions=dimensions))
-                decoded=decode(single)
-                score=measure(src,decoded)
-                if not accept(score):break
-                if m==0:
-                    top_score=measure(reference,decoded)
-                    if not accept(top_score):break
+                def evaluate(payload):
+                    decoded=decode(parse(original.build(fmt=fmt,levels=[payload],dimensions=dimensions)))
+                    score=measure(src,decoded)
+                    top=measure(reference,decoded) if m==0 and accept(score) else None
+                    return accept(score) and (m!=0 or accept(top)),top
+                ok,top=evaluate(payload)
+                if not ok:
+                    alternative=encode_bcn(image,fmt)
+                    if alternative is not None:
+                        ok,top=evaluate(alternative)
+                        if ok:payload=alternative
+                if not ok:break
+                if m==0:top_score=top
                 payloads.append(payload)
             if len(payloads)!=count:continue
             candidate=original.build(fmt=fmt,levels=payloads,dimensions=(x,y))

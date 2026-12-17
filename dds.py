@@ -74,7 +74,7 @@ class DDS:
                 raise ValueError('cannot change legacy color space')
         return bytes(header)+b''.join(levels)
 
-def parse(data):
+def parse(data,*,view=False):
     if len(data)<128 or data[:4]!=b'DDS ' or u32(data,4)!=124:
         raise ValueError('invalid DDS header')
     h,w,_,depth,mips=struct.unpack_from('<5I',data,12)
@@ -101,7 +101,8 @@ def parse(data):
     sizes=[size(max(1,w>>i),max(1,h>>i),fmt) for i in range(mips)]
     if len(data)!=start+sum(sizes): raise ValueError('unexpected payload size')
     levels=[]
+    payload=memoryview(data) if view and isinstance(data,bytes) else data
     pos=start
     for n in sizes:
-        levels.append(data[pos:pos+n]);pos+=n
+        levels.append(payload[pos:pos+n]);pos+=n
     return DDS(data[:start],w,h,fmt,tuple(levels),dx10,alpha)

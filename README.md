@@ -1,4 +1,4 @@
-# NeuroVRAM 0.11 — BC-250 offline texture optimizer
+# NeuroVRAM 0.12 — BC-250 offline texture optimizer
 
 Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 
@@ -27,10 +27,10 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.11.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.12.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.11.0-1-x86_64.pkg.tar.zst`.
-Only a successful workflow run means a compiled package is available. Native tools were compiled and the v0.11 package was verified on the Linux build host; native CachyOS installation remains unverified.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.12.0-1-x86_64.pkg.tar.zst`.
+Only a successful workflow run means a compiled package is available. Native AVX2 library was compiled and the v0.12 local package uses the unchanged, previously compiled Rust tools; the Linux archive was verified; native CachyOS installation remains unverified.
 
 A relocatable developer bundle is also available via
 `python3 scripts/build_bundle.py`; it contains compiled CLIs, Python source,
@@ -177,8 +177,7 @@ reference. Both the original and replacement must pass validation, preserve
 the same sidecars and re-export the exact DDS mip bytes. Failed conversion
 falls back to a same-format candidate when possible. Filename checks do not
 prove material semantics; inspect the result offline before installation.
-IoStore format conversion is not enabled. UE5 cooked BC conversion is not
-yet validated on a real UE5 asset.
+IoStore format conversion is opt-in for UE5.0 as of v0.12. Broader shipping-game compatibility remains unverified; derived payloads in real UE5.0 cooked metadata have passed round-trip checks.
 Multi-texture assets, arrays/cubes, optional
 streaming sidecars, unsupported serialization, changed sidecar sets and
 assets split across PAKs may be skipped. No AES keys. This legacy adapter does not itself convert Zen or repack IoStore; see the separate retoc pipeline below. Game mount/compatibility is not validated.
@@ -201,7 +200,7 @@ NEUROVRAM_COOKED_SAMPLE=/path/to/Matya-Uasset-Samples/5.0/T_Worm_D.uasset \
 python3 -m unittest discover -s tests -v
 ```
 
-## Experimental UE5 IoStore / Zen overlay (v0.11)
+## Experimental UE5 IoStore / Zen overlay (v0.12)
 
 This opt-in pipeline uses the bundled [retoc](https://github.com/trumank/retoc)
 and UE4-DDS-Tools tools. Select the exact confirmed game version (UE5.0–5.4)
@@ -246,7 +245,7 @@ Pipeline:
    path filter and validate paths before extraction.
 3. Convert selected packages to Legacy with retoc to-legacy. Only successfully
    verified single-texture cooked assets are optimized using the existing
-   quality gate (format preserved), then staged with original sidecars and
+   quality gate (format preserved by default; explicit v0.12 UE5.0 options can retarget), then staged with original sidecars and
    optional script-object context.
 4. Convert changed groups only to Zen with retoc to-zen; require exactly
    `NeuroVRAM_999999_P.utoc`, `.ucas`, and `.pak`. Run retoc verify and
@@ -257,7 +256,7 @@ Pipeline:
    and atomically publish the complete patch directory only if valid.
 
 Limits: 4 GiB per output file and post-extraction workspace limit, 128 MiB
-individual cooked file limit, 1200-second subprocess timeout; cancellation
+aggregate cooked group limit, 1200-second subprocess timeout; cancellation
 between safe steps. No automatic install. Unsupported format, source mismatch,
 conversion failure or verification failure prevents publication. Dry run
 does not build an overlay. Retoc's ability to resolve a composite is not proof
@@ -415,7 +414,7 @@ python batch.py /path/to/game --output /path/to/separate-output \
   DDS choices by content, policy and settings. Persistent cooked cache validates source/output checksums and retains verified groups; archive publication still verifies the output.
 - RAM-aware worker cap includes Linux MemAvailable, a 512 MiB reserve (2 GiB on detected BC-250) and
   readable cgroup-v2 limits; it is a heuristic, not a hard RAM guarantee.
-  IoStore also bounds Retoc Rayon threads; Zen retargeting remains disabled.
+  IoStore also bounds Retoc Rayon threads; Zen retargeting is opt-in for UE5.0 only.
 - Non-multiple-of-four format retargets store logical width/height with
   block-rounded payload; the output exact DDS is verified before publication.
 
@@ -445,7 +444,7 @@ python3 batch.py /path/to/game --output /separate/output --ue-version 4.21 \
   not a handwritten AVX2 encoder.
 - Legacy cooked assets retain exact sidecar sets and re-export validation.
   If the advanced candidate fails serialization, fall back to v0.9 choices.
-  IoStore does not enable advanced candidates. Game launch still unverified.
+  IoStore v0.12 enables advanced candidates for UE5.0 only. Game launch still unverified.
 - Set `--target-saved-mib 16` on the PAK or batch CLI for a per-PAK
   estimated payload savings goal. The GUI exposes the same control.
   A deterministic greedy low-distortion subset of quality-gated candidates
@@ -484,6 +483,44 @@ See [v0.10 development results](docs/v10-benchmark.md).
   without replacing any existing destination. Real fixture reproducer:
   `python scripts/test_real_iostore.py --retoc build/retoc/release/retoc --output /tmp/ue5.json`.
   Only correct-version, unencrypted/unsigned, single-partition containers;
-  same-format mip optimization only. Not a universal UE5 game patcher.
+  same-format mip optimization by default. v0.12 adds opt-in UE5.0 retargeting. Not a universal UE5 game patcher.
 
 See [v0.11 measurements](docs/v11-benchmark.md).
+
+## v0.12: extra quality-gated BCn candidates and UE5.0 experimental retarget
+
+- Native C BC1 opaque/binary, BC3, BC4 and BC5 candidate encoder. Runtime
+  AVX2 palette-index dispatch and bit-identical scalar fallback; existing
+  encoder still tried first, and the new candidate is accepted only if the
+  decoded quality and exact-alpha gates pass. No native BC7 encoder.
+- Immutable DDS mip memoryviews in the candidate path avoid copying the whole
+  payload into per-mip buffers. Hashing of IoStore DDS mip chains is incremental.
+  Pillow decode, serialization, archive reads and output encoding still copy data.
+- IoStore jobs with known extracted sizes are weighted by group size (6x,
+  minimum 64 MiB) under a dynamic RAM budget as well as a worker-count cap.
+  This is an estimate, not a hard RAM limit. Aggregate extracted sidecar
+  groups are capped at 128 MiB for PAK and IoStore.
+- Completed cooked-group cache checkpoints are committed before reporting a
+  late cancellation; rerun identical parameters to reuse verified groups.
+  Partial groups and transient retarget failures are not cached. Output is
+  rebuilt and verified rather than appending to an interrupted patch.
+- UE5.0 only: opt into experimental format retarget and/or intermediate
+  resampling. Retoc reconstructs an export-name prefix followed by legacy
+  import names; the serializer extends the prefix without reordering existing
+  FNames, then verifies metadata and exact composite DDS readback.
+
+```sh
+python /opt/neurovram/iostore.py /path/to/Content/Paks \
+  --ue-version 5.0 --asset-filter /Textures/T_ \
+  --adaptive --advanced --allow-cooked-bc1 --profile maximum \
+  --output /separate/new-patch
+```
+
+Verified derived cooked fixture conversions: BC3/BC7 to BC1/BC4, BGRA8 to
+BC5, BC1 256 to 160 intermediate resolution. A real unmodified UE5.0
+Texture2D also passes same-format round trip. Other UE5 versions retain
+only the previous same-format pipeline. Exact engine version, supported
+unencrypted/unsigned single-partition containers, filename semantics and
+quality gates remain mandatory. No full UE5 game launch or physical BC-250
+VRAM/FPS test. No HDR or runtime integration.
+See [v0.12 report](docs/v12-benchmark.md).

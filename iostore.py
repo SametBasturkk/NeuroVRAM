@@ -127,14 +127,21 @@ def dds_signature(asset,tools,work):
         files=list(stage.glob('*.dds'))
         if len(files)!=1 or files[0].stem!=asset.stem:raise ValueError('patch DDS export missing or ambiguous')
         d=parse(files[0].read_bytes())
-        return d.width,d.height,d.fmt,digest(b''.join(d.levels))
+        import hashlib
+    h=hashlib.sha256()
+    for level in d.levels:h.update(level)
+    return d.width,d.height,d.fmt,h.hexdigest()
 
 def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_filter,
-                     profile='balanced',max_size=2048,progress=None,cancel=None,workers=0,adaptive=False):
+                     profile='balanced',max_size=2048,progress=None,cancel=None,workers=0,adaptive=False,advanced=False,allow_cooked_bc1=False):
     if profile not in {'quality','balanced','extreme','maximum'} or max_size<1:raise ValueError('invalid profile or max size')
     if not re.fullmatch(r'5\.[0-4]',version):raise ValueError('select exact UE 5.0–5.4 version')
     if not asset_filter or len(asset_filter)>200 or not asset_filter.strip() or asset_filter.startswith('-'):
         raise ValueError('provide a specific case-sensitive asset path/name filter')
+    # Experimental options require a verified exact engine version.
+    if (advanced or allow_cooked_bc1) and version!='5.0':
+        raise ValueError('experimental IoStore retargeting/resampling currently restricted to UE5.0')
+    if advanced:adaptive=True
     version_arg='UE'+version.replace('.','_')
     source=Path(source).resolve()
     from diskcache import forbid_source
@@ -183,16 +190,19 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
             companions={ext:exported[base+ext] for ext in COMPANIONS if base+ext in exported}
             try:
                 if '.uexp' not in companions:raise ValueError('missing split exports')
-                if any(p.stat().st_size>LIMIT for p in companions.values()):raise ValueError('asset too large')
+                if sum(p.stat().st_size for p in companions.values())>LIMIT:raise ValueError('aggregate asset too large')
                 raw={ext:p.read_bytes() for ext,p in companions.items()}
-                replacement,row=process_asset(name,raw,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,adaptive=adaptive)
+                replacement,row=process_asset(name,raw,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,adaptive=adaptive,advanced=advanced,allow_cooked_bc1=allow_cooked_bc1)
                 return replacement,row,chunk
             except InterruptedError:raise
             except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
                 return None,{'file':name,'reason':str(exc)},None
         # Parallel read-only evaluation; one coordinator stages complete groups.
-        # Zen format retargeting remains disabled until its metadata is verified.
-        results=bounded_map(evaluate,selected.items(),workers,stop)
+        # Experimental changes still require exact composite round-trip verification.
+        def estimated_bytes(item):
+            base=item[0][:-7]
+            return max(64*1024**2,6*sum(exported[base+ext].stat().st_size for ext in COMPANIONS if base+ext in exported))
+        results=bounded_map(evaluate,selected.items(),workers,stop,weight=estimated_bytes)
         try:
             for replacement,row,chunk in results:
                 check();name=row['file'];log('Evaluated '+name)
@@ -269,7 +279,9 @@ def main():
     p.add_argument('--asset-filter')
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--workers',type=int,default=0)
-    p.add_argument('--adaptive',action='store_true',help='semantic same-format mip selection only')
+    p.add_argument('--adaptive',action='store_true',help='semantic mip selection')
+    p.add_argument('--advanced',action='store_true',help='experimental UE5.0 intermediate resize')
+    p.add_argument('--allow-cooked-bc1',action='store_true',help='experimental UE5.0 quality-gated format retargeting')
     p.add_argument('--profile',choices=['quality','balanced','extreme','maximum'],default='balanced')
     a=p.parse_args()
     if a.max_size<1:p.error('max-size must be positive')
@@ -286,7 +298,7 @@ def main():
         if not all((a.cooked_tool,a.ue_version,a.asset_filter)):
             p.error('build/analyze requires --cooked-tool, --ue-version and --asset-filter')
         r=optimize_iostore(a.source,a.output,retoc=Retoc(a.retoc),cooked_tools=CookedTools(a.cooked_tool,a.ue_version),
-           version=a.ue_version,asset_filter=a.asset_filter,profile=a.profile,max_size=a.max_size,workers=a.workers,adaptive=a.adaptive)
+           version=a.ue_version,asset_filter=a.asset_filter,profile=a.profile,max_size=a.max_size,workers=a.workers,adaptive=a.adaptive,advanced=a.advanced,allow_cooked_bc1=a.allow_cooked_bc1)
         print(json.dumps(r,indent=2))
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:p.exit(1,str(exc)+'\n')
 if __name__=='__main__':main()

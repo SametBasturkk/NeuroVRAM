@@ -34,10 +34,17 @@ def semantic_kind(name,fmt):
     return None
 
 
-def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
+def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False, classic=False):
     original=parse(data,view=True)
     result={'format':NAMES[original.fmt],'width':original.width,'height':original.height,
             'before_bytes':original.payload_bytes,'after_bytes':original.payload_bytes,'saved_bytes':0}
+    from dds import TYPED
+    if original.fmt in TYPED:
+        if adaptive and advanced and profile=='maximum':
+            from universal import constant_channels
+            candidate,metadata=constant_channels(original,name,data,result,max_size,max_drop)
+            if candidate!=data:return candidate,metadata
+        return data,dict(result,reason='typed surface requires a bit-exact constant across all mips')
     classified=semantic_kind(name,original.fmt) if adaptive else None
     if original.fmt in RAW and (not adaptive or (not classified and not COLOR_NAME.search(pathlib.PurePosixPath(name).stem)) or CRITICAL_MAP.search(name)):
         if adaptive and advanced and profile=='maximum' and allow_bc1:
@@ -73,7 +80,7 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
                 result.update(after_bytes=parsed.payload_bytes,saved_bytes=original.payload_bytes-parsed.payload_bytes,
                     output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
                     method='coverage-bc1-exact',metrics=score,mip_drop=0)
-            for candidate,score,method,drop in candidates(original,decode(original),name,max_size,profile,result['after_bytes'],max_drop=max_drop):
+            for candidate,score,method,drop in candidates(original,decode(original),name,max_size,profile,result['after_bytes'],max_drop=max_drop,classic=classic):
                 parsed=parse(candidate)
                 if parsed.payload_bytes<result['after_bytes']:
                     best=candidate
@@ -207,7 +214,7 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
     if exact:record(exact[0],exact[1],'coverage-bc1-exact',0)
     if best==data and broaden:
         from coverage_opt import candidates
-        for candidate,score,method,drop in candidates(original,reference,name,max_size,profile,result['after_bytes'],max_drop=max_drop):
+        for candidate,score,method,drop in candidates(original,reference,name,max_size,profile,result['after_bytes'],max_drop=max_drop,classic=classic):
             record(candidate,score,method,drop)
     if best==data:result['reason']='no candidate passed quality gates'
     return best,result
@@ -228,7 +235,7 @@ def cache_stats():
     with _CACHE_LOCK:
         return dict(hits=_CACHE_HITS,misses=_CACHE_MISSES,entries=len(_CACHE),bytes=_CACHE_BYTES,**stats())
 
-def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
+def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False, classic=False):
     global _CACHE_BYTES,_CACHE_HITS,_CACHE_MISSES
     from multi_dds import is_multi, choose_multi
     if is_multi(data):
@@ -238,7 +245,10 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
             bool(CRITICAL_MAP.search(name)),bool(COLOR_NAME.search(stem)),
             bool(NORMAL_MAP.search(stem)),bool(SCALAR_MAP.search(stem)))
     from coverage_opt import policy as coverage_policy
-    key=(hashlib.sha256(data).digest(),policy,coverage_policy(name,parse(data,view=True).fmt) if advanced and adaptive and profile=='maximum' else None,max_size,profile,allow_bc1,max_drop,adaptive,advanced)
+    from universal import semantic
+    if advanced and adaptive and profile=='maximum':
+        policy+=(semantic(name,parse(data,view=True).fmt),)
+    key=(hashlib.sha256(data).digest(),policy,coverage_policy(name,parse(data,view=True).fmt) if advanced and adaptive and profile=='maximum' else None,max_size,profile,allow_bc1,max_drop,adaptive,advanced,classic)
     with _CACHE_LOCK:
         hit=_CACHE.get(key)
         if hit is not None:
@@ -258,7 +268,12 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
                 raise ValueError('cache metric mismatch')
         except (KeyError,ValueError,TypeError):cached=None
     if cached is None:
-        output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
+        output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive,advanced=advanced,classic=classic)
+        if advanced and adaptive and profile=='maximum':
+            from universal import audit,refine
+            if output==data and not classic:
+                output,row=refine(data,name,row,allow_bc1,max_size,max_drop)
+            row.update(audit(parse(data,view=True),name))
         diskcache.put(persistent_key,row,None if output==data else {'dds':output})
     stored=None if output==data else output
     weight=(len(stored) if stored is not None else 0)+2048

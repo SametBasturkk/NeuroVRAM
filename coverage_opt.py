@@ -70,7 +70,7 @@ def _encode(image,fmt):
         return parse(buf.getvalue()).levels[0]
     return encode(image,fmt)
 
-def candidates(original, reference, name, max_size, profile, current_bytes, max_drop=None):
+def candidates(original, reference, name, max_size, profile, current_bytes, max_drop=None, *, classic=False):
     """Try a bounded series, with closest-to-target candidates first.
     Preserve non-opaque alpha exactly, including every authored mip.
     """
@@ -109,12 +109,22 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
         w,h=original.dimensions(i)
         if max(w,h)<=max_size:break
         ratios=(.5,.625,.75,.875,.9375,.96875) if i==0 else (.75,.875)
+        if not classic and i==0:ratios+=(.8125,.90625)
         for ratio in ratios:
             x,y=max(4,round(w*ratio)),max(4,round(h*ratio))
             if x>w or y>h or (x,y)==(w,h):continue
             count=min(len(original.levels)-i,max(x,y).bit_length())
             cost=sum(size(max(1,x>>m),max(1,y>>m),fmt) for m in range(count))
             if cost<current_bytes:choices.append((cost,i,x,y,count))
+    # Preserve one axis for directional detail. Keep the entire authored
+    # chain and use block-aligned extents on the reduced axis.
+    w,h=original.dimensions(0)
+    for ratio in (() if classic else (.625,.75,.875,.9375)):
+        for x,y in ((max(4,round(w*ratio/4)*4),h),(w,max(4,round(h*ratio/4)*4))):
+            count=len(original.levels)
+            if x>w or y>h or (x,y)==(w,h) or count>max(x,y).bit_length():continue
+            cost=sum(size(max(1,x>>m),max(1,y>>m),fmt) for m in range(count))
+            if cost<current_bytes:choices.append((cost,0,x,y,count))
     # More than one choice can pass, choose the cheapest; retain old best.
     for cost,i,x,y,count in sorted(set(choices)):
         if cost>=current_bytes:continue
@@ -136,6 +146,9 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                     im=resize_opaque(rgb,dim,fmt in SRGB and kind=='generic')
                     im.putalpha(alpha.resize(dim,Image.Resampling.NEAREST if alpha_kind(reference_mip)=='binary' else Image.Resampling.BILINEAR))
                     if fmt in {71,72} and alpha_kind(im)=='continuous':break
+                # Avoid encoding an entire rejected candidate when exact
+                # alpha reconstruction is already impossible for raw data.
+                if fmt in RAW and im.getchannel('A').resize(reference_mip.size,Image.Resampling.BILINEAR).tobytes()!=alpha.tobytes():break
                 payload=_encode(im,fmt)
                 def evaluate(p):
                     restored=decode(parse(original.build(fmt=fmt,levels=[p],dimensions=dim)))

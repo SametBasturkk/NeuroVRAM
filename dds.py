@@ -9,6 +9,8 @@ BLOCK = {71:8,72:8,74:16,75:16,77:16,78:16,80:8,81:8,
 NAMES = {71:'BC1',72:'BC1_SRGB',74:'BC2',75:'BC2_SRGB',77:'BC3',
          78:'BC3_SRGB',80:'BC4',81:'BC4_SNORM',83:'BC5',84:'BC5_SNORM',
          95:'BC6H',96:'BC6H_SFLOAT',98:'BC7',99:'BC7_SRGB'}
+TYPED = {61:1,49:2,10:8,2:16}
+NAMES.update({61:"R8",49:"RG8",10:"RGBA16F",2:"RGBA32F"})
 RAW = {28,29,87,91}
 NAMES.update({28:'RGBA8',29:'RGBA8_SRGB',87:'BGRA8',91:'BGRA8_SRGB'})
 COLOR = {71,72,74,75,77,78,98,99}|RAW
@@ -19,6 +21,7 @@ def u32(data, offset):
     return struct.unpack_from('<I',data,offset)[0]
 
 def size(w,h,fmt):
+    if fmt in TYPED:return w*h*TYPED[fmt]
     if fmt in RAW:return w*h*4
     return ((w+3)//4)*((h+3)//4)*BLOCK[fmt]
 
@@ -53,10 +56,10 @@ class DDS:
             raise ValueError('invalid output mip sizes')
         header=bytearray(self.header)
         struct.pack_into('<II',header,12,h,w)
-        struct.pack_into('<I',header,20,w*4 if fmt in RAW else len(levels[0]))
+        struct.pack_into('<I',header,20,w*TYPED.get(fmt,4) if fmt in RAW or fmt in TYPED else len(levels[0]))
         struct.pack_into('<I',header,28,len(levels) if len(levels)>1 else 0)
         flags=(u32(header,8)|0x81007)&~(0x8|0x800000|0x20000)
-        if fmt in RAW:flags=(flags&~0x80000)|0x8
+        if fmt in RAW or fmt in TYPED:flags=(flags&~0x80000)|0x8
         caps=(u32(header,108)|0x1000)&~(0x8|0x400000)
         if len(levels)>1:
             flags|=0x20000
@@ -93,7 +96,8 @@ def parse(data,*,view=False):
             raise ValueError('unsupported DX10 resource')
     else:
         fmt=LEGACY.get(fourcc)
-    if fmt not in BLOCK and fmt not in RAW: raise ValueError('unsupported DDS format')
+    if fmt in TYPED and (not dx10 or u32(data,20)!=w*TYPED[fmt] or not u32(data,8)&8):raise ValueError('expected tightly packed DX10 rows')
+    if fmt not in BLOCK and fmt not in RAW and fmt not in TYPED: raise ValueError('unsupported DDS format')
     if fmt in RAW and (not dx10 or (u32(data,8)&8 and u32(data,20)!=w*4)):
         raise ValueError('unsupported raw DDS row pitch')
     mips=max(1,mips)

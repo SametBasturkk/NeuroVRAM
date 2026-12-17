@@ -24,6 +24,7 @@ class GuiTests(unittest.TestCase):
             app._set_profile('quality')
             self.assertEqual(app.profile.get(),'quality')
             app._set_profile('maximum');self.assertEqual(app.profile.get(),'maximum')
+            self.assertTrue(app.adaptive.get() and app.advanced.get())
             self.assertEqual(app.workers.get(),'0')
             self.assertFalse(app.cooked_bc1.get())
             app._busy(True);self.assertEqual(str(app.start['state']),'disabled')

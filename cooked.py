@@ -47,8 +47,13 @@ class CookedTools:
                     raise ValueError('virtual texture tile/page-table layout unsupported; preserved')
                 raise ValueError(f'UE4-DDS-Tools {mode} failed: '+message)
 
+            if mode=='export':
+                log.seek(0)
+                match=re.search(rb'Skipped a non-texture asset.*class: ([a-zA-Z0-9_./]+)\)',log.read(16384))
+                if match:return match[1].decode('ascii')
+
     def export(self,asset,output):
-        self.run(asset,'export',output)
+        return self.run(asset,'export',output)
     def validate(self,asset,output):
         self.run(asset,'valid',output)
     def inject(self,asset,texture,output):
@@ -76,11 +81,13 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
         # Use a fixed basename so external tools never parse an untrusted path.
         asset=original/'texture.uasset'
         for ext,data in files.items():(original/('texture'+ext)).write_bytes(data)
-        tools.export(asset,export);check()
+        asset_class=tools.export(asset,export);check()
         exported=list(export.glob('*.dds'))
-        if not exported:return None,{'file':name,'reason':'not a supported texture asset'}
+        if not exported:return None,{'file':name,'reason':'not a supported texture asset','asset_class':asset_class or 'unknown'}
         if len(exported)!=1 or exported[0].name!='texture.dds':
-            return None,{'file':name,'reason':'multiple texture exports unsupported'}
+            from universal import export_inventory
+            return None,{'file':name,'reason':'multiple texture exports unsupported','exports':len(exported),
+                         'inventory':export_inventory(exported)}
         raw=exported[0].read_bytes()
         previous=parse_resource(raw)
         # Only explicitly named color maps, and every source mip must be opaque.
@@ -110,13 +117,22 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                     bc1_gate='nonopaque_source_mip'
                 else:
                     bc1_gate='eligible'
+        if allow_cooked_bc1 and advanced and adaptive and profile=='maximum' and not isinstance(previous,Resource):
+            from universal import semantic
+            if previous.fmt in RAW|{77,78} and semantic(name,previous.fmt) in {'UI','lighting','opacity'}:
+                bc1_gate='eligible'
         eligible=bc1_gate=='eligible'
+        classic=False
+        audit_fields={}
         max_drop=None;fallbacks=0;validated=False;bc1_rejected=None
         expected={'texture'+ext for ext in files}
         optimized=root/'replacement.dds'
         candidate=edit/'texture.uasset'
         while True:
-            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
+            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop,adaptive=adaptive,advanced=advanced,classic=classic)
+            if 'mip_analysis' in row:
+                audit_fields={k:row[k] for k in ('semantic','alpha_mode','mip_count','mip_analysis')}
+            else:row.update(audit_fields)
             updated=parse_resource(new)
             converted=previous.fmt!=updated.fmt
             row.update(file=name,asset_type='legacy-cooked',format_preserved=not converted,
@@ -143,7 +159,10 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 if actual!=expected:
                     if expected-actual=={'texture.ubulk'} and not actual-expected:
                         fallbacks+=1
-                        if row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample'}:
+                        if row['method']=='coverage-resample' and not classic:
+                            classic=True
+                            shutil.rmtree(edit);edit.mkdir();check();continue
+                        if row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample','multi-constant'}:
                             advanced=False;max_drop=None
                             shutil.rmtree(edit);edit.mkdir();check();continue
                         max_drop=row['mip_drop']-1
@@ -163,7 +182,12 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 break
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 if isinstance(exc,InterruptedError):raise
-                if advanced and row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample'}:
+                if row['method']=='coverage-resample' and not classic:
+                    classic=True
+                    for directory in (edit,verify):
+                        shutil.rmtree(directory);directory.mkdir()
+                    check();continue
+                if advanced and row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample','multi-constant'}:
                     advanced=False;max_drop=None
                     for directory in (edit,verify):
                         shutil.rmtree(directory);directory.mkdir()

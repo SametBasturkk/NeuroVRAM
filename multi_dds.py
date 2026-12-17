@@ -106,10 +106,13 @@ def choose_multi(data,name,max_size,profile,*,adaptive,advanced,max_drop):
              surface_count=len(d.surfaces))
     if not (adaptive and advanced and profile=='maximum' and policy(name,d.fmt)) or d.alpha_mode in {2,4} or d.fmt in {81,84,95,96}:
         return data,dict(row,reason='multi-surface resource protected')
+    row['mip_count']=len(d.surfaces[0])
+    row['surface_checks']=0
     drops=[i for i in range(1,len(d.surfaces[0])) if max(d.width>>(i-1),d.height>>(i-1))>max_size and (max_drop is None or i<=max_drop)]
     for drop in reversed(drops):
         valid=True
         for index in range(len(d.surfaces)):
+            row['surface_checks']+=1
             surface=d.single(index);candidate=decode(surface,drop)
             for i in range(drop):
                 ref=decode(surface,i)
@@ -124,4 +127,28 @@ def choose_multi(data,name,max_size,profile,*,adaptive,advanced,max_drop):
             return out,dict(row,after_bytes=updated.payload_bytes,saved_bytes=d.payload_bytes-updated.payload_bytes,
                 output_format=NAMES[d.fmt],output_width=updated.width,output_height=updated.height,
                 method='multi-exact-mip',mip_drop=drop,metrics=dict(ssim=1.,psnr_db=99.,alpha_max_error=0))
+    # One-level constant arrays or cube faces can retain the original first
+    # block per surface. No cross-face filtering or reordering is involved.
+    if (row['mip_count']==1 and max_drop is None and min(d.width,d.height)>=4
+            and max(d.width,d.height)>max_size and d.fmt in BLOCK):
+        blocks=[]
+        for index in range(len(d.surfaces)):
+            surface=d.single(index)
+            row['surface_checks']+=1
+            top=decode(surface)
+            if any(lo!=hi for lo,hi in top.getextrema()):break
+            block=bytes(surface.levels[0][:BLOCK[d.fmt]])
+            tiny=surface.build(levels=(block,),dimensions=(4,4))
+            if decode(parse(tiny)).getextrema()!=top.getextrema():break
+            blocks.append(block)
+        if len(blocks)==len(d.surfaces) and sum(map(len,blocks))<d.payload_bytes:
+            header=bytearray(d.header)
+            struct.pack_into('<III',header,12,4,4,BLOCK[d.fmt])
+            out=bytes(header)+b''.join(blocks)
+            updated=parse_resource(out)
+            if updated.layout!=d.layout:raise ValueError('surface topology changed')
+            return out,dict(row,after_bytes=updated.payload_bytes,
+                saved_bytes=d.payload_bytes-updated.payload_bytes,output_format=NAMES[d.fmt],
+                output_width=4,output_height=4,method='multi-constant',mip_drop=0,
+                metrics=dict(ssim=1.,psnr_db=99.,alpha_max_error=0))
     return data,dict(row,reason='no common exact mip drop across every surface')

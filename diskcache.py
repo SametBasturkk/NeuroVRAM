@@ -39,7 +39,7 @@ def forbid_source(source):
 def revision():
     import numpy,PIL
     h=hashlib.sha256(f'cache-v1|{platform.machine()}|{numpy.__version__}|{PIL.__version__}'.encode())
-    for name in ('diskcache.py','neurovram.py','quality.py','dds.py','advanced.py','coverage_opt.py','multi_dds.py','cooked.py','cpu.py'):
+    for name in ('diskcache.py','neurovram.py','quality.py','dds.py','advanced.py','coverage_opt.py','universal.py','multi_dds.py','cooked.py','cpu.py'):
         p=ROOT/name
         if p.exists():h.update(p.read_bytes())
     for native in (ROOT/'bin/libneurovram_cpu.so',ROOT/'build/native/libneurovram_cpu.so',ROOT/'native/cpu.c'):

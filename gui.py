@@ -12,7 +12,7 @@ from toolchain import bundled_cooked,resolve_binary
 
 BG='#0b1320'; PANEL='#121e2e'; FIELD='#0e1826'; BORDER='#26364c'
 TEXT='#eef4fa'; MUTED='#9aaec4'; ACCENT='#36d6bc'; DARK='#062e2b'; RED='#ff9b91'
-PROFILE_INFO={'quality':'SSIM ≥ 0.98 · PSNR ≥ 40 dB','balanced':'SSIM ≥ 0.95 · PSNR ≥ 35 dB','extreme':'SSIM ≥ 0.90 · PSNR ≥ 30 dB','maximum':'Deneysel · SSIM ≥ 0.85 · PSNR ≥ 27 dB'}
+PROFILE_INFO={'quality':'SSIM ≥ 0.98 · PSNR ≥ 40 dB','balanced':'SSIM ≥ 0.95 · PSNR ≥ 35 dB','extreme':'SSIM ≥ 0.90 · PSNR ≥ 30 dB','maximum':'Maximum Coverage · SSIM ≥ 0.85 · PSNR ≥ 27 dB'}
 
 def readable_bytes(n):
     for unit in ('B','KiB','MiB','GiB','TiB'):
@@ -82,7 +82,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.14  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.15  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -96,7 +96,7 @@ class App(tk.Tk):
         self._label(config,'KALİTE PROFİLİ',color=MUTED,size=9,bold=True).pack(fill='x',pady=(16,7))
         profiles=tk.Frame(config,bg=PANEL);profiles.pack(fill='x')
         self.profile_buttons={}
-        for code,label in [('quality','Quality'),('balanced','Balanced'),('extreme','Extreme'),('maximum','Max')]:
+        for code,label in [('quality','Quality'),('balanced','Balanced'),('extreme','Extreme'),('maximum','Max+')]:
             b=tk.Button(profiles,text=label,command=lambda c=code:self._set_profile(c),relief='flat',
                         bd=0,font=('DejaVu Sans',10,'bold'),padx=8,pady=9,cursor='hand2')
             b.pack(side='left',expand=True,fill='x',padx=(0,3));self.profile_buttons[code]=b;self.controls.append(b)
@@ -164,6 +164,9 @@ class App(tk.Tk):
 
     def _set_profile(self,code):
         self.profile.set(code)
+        if code=='maximum':
+            self.adaptive.set(True)
+            self.advanced.set(True)
         for k,b in self.profile_buttons.items():
             b.configure(bg=ACCENT if k==code else FIELD,fg=DARK if k==code else TEXT,
                         activebackground='#7be8d5' if k==code else '#22354b',activeforeground=DARK if k==code else TEXT)

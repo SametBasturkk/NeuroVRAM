@@ -66,7 +66,7 @@ def main():
         for workers in (1,2):
             start=time.monotonic();initial=stats()
             r=optimize_iostore(source,root/f'patch{workers}',retoc=Retoc(retoc,archive_key=key),cooked_tools=CookedTools(bundled_cooked(),'5.0'),
-                              version='5.0',asset_filter='T_Worm_D',profile='maximum',max_size=64,adaptive=True,workers=workers)
+                              version='5.0',asset_filter='T_Worm_D',profile='maximum',max_size=64,adaptive=True,advanced=True,workers=workers)
             if not r['verified'] or r['payload_saved_bytes']!=32768:raise RuntimeError('round-trip regression')
             if {p.name:digest(p) for p in source.iterdir()}!=before:raise RuntimeError('source changed')
             r.pop('source');r.pop('output');r['seconds']=round(time.monotonic()-start,3)

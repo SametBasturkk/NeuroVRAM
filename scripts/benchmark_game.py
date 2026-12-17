@@ -124,7 +124,7 @@ def main():
         end_cache=cache_stats()
         summary['cache_hits']=end_cache['hits']-cached['hits']
         for name in ('disk_hits','disk_misses','disk_writes','disk_errors'):
-            summary[name]=end_cache[name]-cached[name]
+            summary[name]=end_cache.get(name,0)-cached.get(name,0)
         if sha256(pak) != original_hash:
             raise RuntimeError('Original PAK changed')
         result['profiles'][profile] = summary

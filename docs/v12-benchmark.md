@@ -6,8 +6,8 @@ Official itch.io Linux v1.0.4 zip SHA256:
 Source PAK SHA256:
 df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185.
 Same full 289 measured textures and Maximum/adaptive/advanced mode,
-max-size 64, verified overlays. Prior versions are recorded benchmarks,
-not newly rerun. Timings differ across worker/RAM budgets.
+max-size 64, verified overlays. Historical results are retained below. See the repeated two-worker baseline
+measurements in the final comparison section.
 
 | Version | Changed | Saved bytes | Saved % | SSIM changed | PSNR dB | Cold seconds |
 |---|---:|---:|---:|---:|---:|---:|
@@ -73,3 +73,16 @@ and the original PAK SHA unchanged. Cold is 11.55% slower than v0.11
 with extra candidate evaluations, and warm is 3.30% faster than the
 recorded v0.11 warm (27.201 s). See
 [final cold](v12-final-cold.json), [final warm](v12-final-warm.json).
+
+## Repeated baseline comparison (same two-worker setting)
+Extracted the previous v0.10 and v0.11 packages into isolated directories. Used the v0.12 benchmark harness (missing disk-cache counters default to zero on v0.10, which has no disk cache). All runs used the same original PAK hash, profile, asset filter, max-size and two workers. Cold runs used fresh caches; warm runs reused each version’s own cache.
+
+| Run | Changed | Savings % | SSIM | PSNR dB | Seconds | RSS MiB | Disk hits |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| [v0.10 cold](v12-baseline-v10-rerun.json) | 56 | 20.867 | 0.928825 | 35.3543 | 139.960 | 216.89 | 0 |
+| [v0.11 cold](v12-baseline-v11-cold-rerun.json) | 56 | 20.867 | 0.928825 | 35.3543 | 141.585 | 211.40 | 0 |
+| [v0.12 cold](v12-final-cold.json) | 61 | 21.917 | 0.931042 | 35.4156 | 160.652 | 208.06 | 0 |
+| [v0.11 warm](v12-baseline-v11-warm-rerun.json) | 56 | 20.867 | 0.928825 | 35.3543 | 25.730 | 127.68 | 1074 |
+| [v0.12 warm](v12-final-warm.json) | 61 | 21.917 | 0.931042 | 35.4156 | 26.304 | 129.31 | 1074 |
+
+Both previous versions reproduced their earlier payload and quality results exactly. All five outputs were verified and the original SHA256 was unchanged. v0.12 saves 5.03% more payload bytes than the previous versions; the extra candidates increase cold runtime. Timing/RSS measurements are host-specific, not BC-250 measurements. v0.10 has no persistent disk-cache warm run. No GPU or game-launch measurement.

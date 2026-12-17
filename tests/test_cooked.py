@@ -6,7 +6,7 @@ import unittest
 from cooked import process_asset,CookedTools
 from batch import run_game
 from pak import optimize_archive
-from test_optimizer import fixture
+from test_optimizer import fixture,raw_fixture
 from dds import parse
 from test_pak import FakeRepak
 
@@ -18,6 +18,9 @@ class FakeCooked:
         (out/'texture.uasset').write_bytes(texture.read_bytes())
         for ext in ('.uexp','.ubulk'):
             if asset.with_suffix(ext).exists():shutil.copyfile(asset.with_suffix(ext),out/('texture'+ext))
+
+    def inject_bc3(self,asset,texture,out):
+        self.inject(asset,texture,out)
 
     def inject_bc1(self,asset,texture,out):
         self.inject(asset,texture,out)
@@ -110,6 +113,13 @@ class CookedTests(unittest.TestCase):
         self.assertTrue(row['format_preserved'])
         self.assertEqual(parse(result['.uasset']).fmt,77)
         self.assertIn('payload mismatch',row['bc1_rejected'])
+
+    def test_adaptive_raw_cooked_bc3(self):
+        files={'.uasset':raw_fixture(color=(255,0,0,128))}
+        out,row=process_asset('Color.uasset',files,FakeCooked(),max_size=64,allow_cooked_bc1=True,adaptive=True)
+        self.assertEqual(parse(out['.uasset']).fmt,77)
+        self.assertTrue(row['roundtrip_verified'])
+        self.assertEqual(row['saved_bytes']*4,row['before_bytes']*3)
 
     def test_cooked_bc7_to_bc1(self):
         # Synthetic opaque BC7 mode 6 block, independent of the game assets.

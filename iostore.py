@@ -11,9 +11,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from cooked import process_asset,COMPANIONS,CookedTools
 from dds import parse
-from pak import safe_entry,fingerprint,digest,LIMIT
+from pak import safe_entry,fingerprint,digest,LIMIT,worker_count,bounded_map
 from ue5 import probe_utoc
 
 PATCH='NeuroVRAM_999999_P'
@@ -112,7 +113,7 @@ def dds_signature(asset,tools,work):
         return d.width,d.height,d.fmt,digest(b''.join(d.levels))
 
 def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_filter,
-                     profile='balanced',max_size=2048,progress=None,cancel=None):
+                     profile='balanced',max_size=2048,progress=None,cancel=None,workers=0,adaptive=False):
     if profile not in {'quality','balanced','extreme','maximum'} or max_size<1:raise ValueError('invalid profile or max size')
     if not re.fullmatch(r'5\.[0-4]',version):raise ValueError('select exact UE 5.0–5.4 version')
     if not asset_filter or len(asset_filter)>200 or not asset_filter.strip() or asset_filter.startswith('-'):
@@ -138,7 +139,8 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
     if any(asset_filter in '../../../'+path and path.endswith('.umap') for _,_,path in rows):
         raise ValueError('filter also matches maps; narrow the filter to textures')
     if len(selected)>MAX_ASSETS:raise ValueError('filter matches more than 1000 assets; narrow it')
-    report={'source':str(source),'filter':asset_filter,'version':version,'toc_version':toc_version,
+    workers=worker_count(workers)
+    report={'workers':workers,'source':str(source),'filter':asset_filter,'version':version,'toc_version':toc_version,
             'selected':len(selected),'changed':[],'skipped':[],'payload_saved_bytes':0,
             'verified':False,'output':None}
     if not selected:return report
@@ -149,28 +151,41 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
         check()
         exported=collect(legacy)
         changed={}
-        for name,chunk in selected.items():
-            check();log('Evaluating '+name)
-            if name not in exported:
-                report['skipped'].append({'file':name,'reason':'retoc did not export asset'});continue
+        stop=threading.Event()
+        def stopped():return stop.is_set() or bool(cancel and cancel())
+        def evaluate(item):
+            name,chunk=item
+            if stopped():raise InterruptedError('cancelled')
+            if name not in exported:return None,{'file':name,'reason':'retoc did not export asset'},None
             base=name[:-7]
-            if base+'.m.ubulk' in exported:
-                report['skipped'].append({'file':name,'reason':'memory-mapped bulk unsupported'});continue
+            if base+'.m.ubulk' in exported:return None,{'file':name,'reason':'memory-mapped bulk unsupported'},None
             companions={ext:exported[base+ext] for ext in COMPANIONS if base+ext in exported}
             try:
                 if '.uexp' not in companions:raise ValueError('missing split exports')
                 if any(p.stat().st_size>LIMIT for p in companions.values()):raise ValueError('asset too large')
                 raw={ext:p.read_bytes() for ext,p in companions.items()}
-                replacement,row=process_asset(name,raw,cooked_tools,profile=profile,max_size=max_size,cancel=cancel)
+                replacement,row=process_asset(name,raw,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,adaptive=adaptive)
+                return replacement,row,chunk
             except InterruptedError:raise
             except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
-                report['skipped'].append({'file':name,'reason':str(exc)});continue
-            if not replacement:continue
-            for ext,data in replacement.items():
-                target=stage/(base+ext);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
-            signature=dds_signature(stage/name,cooked_tools,work)
-            changed[name]=(chunk,signature)
-            report['changed'].append(row);report['payload_saved_bytes']+=row['saved_bytes']
+                return None,{'file':name,'reason':str(exc)},None
+        # Parallel read-only evaluation; one coordinator stages complete groups.
+        # Zen format retargeting remains disabled until its metadata is verified.
+        results=bounded_map(evaluate,selected.items(),workers,stop)
+        try:
+            for replacement,row,chunk in results:
+                check();name=row['file'];log('Evaluated '+name)
+                if not replacement:
+                    if chunk is None:report['skipped'].append(row)
+                    continue
+                base=name[:-7]
+                for ext,data in replacement.items():
+                    target=stage/(base+ext);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
+                signature=dds_signature(stage/name,cooked_tools,work)
+                changed[name]=(chunk,signature)
+                report['changed'].append(row);report['payload_saved_bytes']+=row['saved_bytes']
+        finally:
+            results.close()
         ensure_original();check()
         if not changed or out is None:return report
         scripts=exported.get('scriptobjects.bin')
@@ -232,6 +247,8 @@ def main():
     p.add_argument('--ue-version')
     p.add_argument('--asset-filter')
     p.add_argument('--max-size',type=int,default=2048)
+    p.add_argument('--workers',type=int,default=0)
+    p.add_argument('--adaptive',action='store_true',help='semantic same-format mip selection only')
     p.add_argument('--profile',choices=['quality','balanced','extreme','maximum'],default='balanced')
     a=p.parse_args()
     if a.max_size<1:p.error('max-size must be positive')
@@ -248,7 +265,7 @@ def main():
         if not all((a.cooked_tool,a.ue_version,a.asset_filter)):
             p.error('build/analyze requires --cooked-tool, --ue-version and --asset-filter')
         r=optimize_iostore(a.source,a.output,retoc=Retoc(a.retoc),cooked_tools=CookedTools(a.cooked_tool,a.ue_version),
-           version=a.ue_version,asset_filter=a.asset_filter,profile=a.profile,max_size=a.max_size)
+           version=a.ue_version,asset_filter=a.asset_filter,profile=a.profile,max_size=a.max_size,workers=a.workers,adaptive=a.adaptive)
         print(json.dumps(r,indent=2))
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:p.exit(1,str(exc)+'\n')
 if __name__=='__main__':main()

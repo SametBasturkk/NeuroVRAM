@@ -1,6 +1,6 @@
 # NeuroVRAM 0.8 — parallel offline game texture optimizer
 
-Linux/CachyOS CPU-only prototype for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
+Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 
 ## Single package for CachyOS / Arch Linux
 
@@ -27,9 +27,9 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.8.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.9.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.8.0-1-x86_64.pkg.tar.zst`.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.9.0-1-x86_64.pkg.tar.zst`.
 Only a successful workflow run means a compiled package is available. This
 environment has no Rust toolchain, so local native compilation was not verified.
 
@@ -340,7 +340,7 @@ extraction or cancellation prevents publication of a partial overlay.
 `--workers 1` uses the serial path; 2–8 explicitly select concurrency.
 On the BC-250 shared-memory system start with 2–4 workers; higher values
 can increase temporary CPU-memory use. The desktop exposes the same setting.
-Loose-file and IoStore orchestration are still serial.
+Loose-file orchestration remains serial; IoStore texture evaluation is now bounded and parallel, while extraction/repack and publication stay serial.
 
 Same-format mip candidates are evaluated deepest-first; if a candidate
 passes, smaller payloads cannot beat it within the permitted mip range.
@@ -380,3 +380,45 @@ texture payload. Setting a lower max size also permits quality-gated mip drops.
 See [cooked BC1 benchmark](docs/cooked-bc1-benchmark.md) for the original game
 no-op result and positive synthetic-pixel tests using the real Unreal serializer
 and repak. These are offline tests, not a guarantee of game compatibility.
+
+
+## v0.9 adaptive optimization (opt-in)
+
+In addition to the baseline profile, select **Adaptif** and **cooked BC** in
+the GUI or run:
+
+```sh
+python batch.py /path/to/game --output /path/to/separate-output \
+    --ue-version 4.21 --profile extreme --max-size 64 --workers 4 \
+    --allow-cooked-bc1 --adaptive
+```
+
+- BC1 binary alpha requires every original mip to have only 0/255 alpha.
+  Decoded alpha must match exactly; hidden RGB is also included in quality gates.
+- DX10 tightly packed BGRA8/RGBA8 may convert to BC1/BC3 when color naming,
+  exact alpha, per-mip quality and round-trip checks pass. Raw formats are
+  now counted in the measured denominator even when protected.
+- BC4/BC5 are conservative: only explicitly named linear scalar/normal maps,
+  and missing GPU channels must already equal their default values (R-only
+  for BC4, RG-only for BC5, alpha 255). No arbitrary channel packing, no
+  reconstructing/discarding an authored nonzero blue normal channel.
+- BC5 normals use mean angular error (1/2/3/5 degrees), a 95% threshold
+  (3/6/9/14 degrees), and hard maximum (10/20/30/45 degrees) for
+  Quality/Balanced/Extreme/Maximum respectively. Scalar maps use channel
+  PSNR, exact alpha, 95% per-pixel error thresholds (3/6/12/20) and hard
+  maxima (8/16/32/48) on 8-bit channels. These experimental thresholds are
+  not engine/material guarantees. UI, height, opacity and ambiguous maps
+  remain protected.
+- NumPy vectorized BC3-to-BC1 block relabeling, binary alpha and channel
+  encoding accelerate CPU work using NumPy's available SIMD dispatch; not
+  a hand-written AVX2 backend. A process-local, 32 MiB bounded LRU memoizes
+  DDS choices by content, policy and settings. Cached cooked results still
+  go through serializer/repack validation. No persistent asset cache.
+- RAM-aware worker cap includes Linux MemAvailable, a 512 MiB reserve and
+  readable cgroup-v2 limits; it is a heuristic, not a hard RAM guarantee.
+  IoStore parallelizes analysis only; Zen retargeting remains disabled.
+- Non-multiple-of-four format retargets store logical width/height with
+  block-rounded payload; the output exact DDS is verified before publication.
+
+See [adaptive benchmark](docs/adaptive-benchmark.md). This is offline payload
+reduction, not measured physical BC-250 VRAM or runtime compatibility.

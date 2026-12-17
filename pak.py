@@ -98,41 +98,63 @@ def fingerprint(path):
     s=path.stat()
     return s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns
 
-def worker_count(requested=0):
-    """Auto: conservative cap for shared-memory Linux systems like BC-250."""
-    if not isinstance(requested,int) or not 0<=requested<=8:
-        raise ValueError('workers must be 0 (auto) or 1–8')
-    if requested:return requested
-    cpu=len(os.sched_getaffinity(0)) if hasattr(os,'sched_getaffinity') else (os.cpu_count() or 1)
+def memory_available():
+    """Linux host headroom, capped by readable cgroup-v2 memory limits."""
     try:
         available=int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
                            if line.startswith('MemAvailable:')))*1024
-        memory=max(1,available//(1536*1024**2))
-    except (OSError,ValueError,StopIteration,IndexError):memory=2
-    return min(4,cpu,memory)
+    except (OSError,ValueError,StopIteration,IndexError):
+        available=3*1024**3
+    try:
+        group=next(line.split(':',2)[2] for line in Path('/proc/self/cgroup').read_text().splitlines() if line.startswith('0::'))
+        root=Path('/sys/fs/cgroup')
+        path=root/group.lstrip('/')
+        if path.is_relative_to(root):
+            for directory in (path,*path.parents):
+                if not directory.is_relative_to(root):break
+                try:
+                    limit=(directory/'memory.max').read_text().strip()
+                    if limit!='max':
+                        current=int((directory/'memory.current').read_text())
+                        available=min(available,max(0,int(limit)-current))
+                except (OSError,ValueError):continue
+    except (OSError,StopIteration,IndexError):pass
+    return available
+
+def worker_count(requested=0):
+    """Respect both requested maximum and current CPU/RAM budget."""
+    if not isinstance(requested,int) or not 0<=requested<=8:
+        raise ValueError('workers must be 0 (auto) or 1–8')
+    cpu=len(os.sched_getaffinity(0)) if hasattr(os,'sched_getaffinity') else (os.cpu_count() or 1)
+    memory=max(1,(memory_available()-512*1024**2)//(1536*1024**2))
+    return min(requested or 4,cpu,memory)
 
 def bounded_map(fn,jobs,workers,stop):
-    """Ordered results with at most workers outstanding (including results)."""
+    """Ordered results; reduce new work under pressure, at least one job."""
     if workers==1:
-        for job in jobs:yield fn(job)
+        for job in jobs:
+            if stop.is_set():raise InterruptedError('cancelled')
+            yield fn(job)
         return
     iterator=iter(jobs)
     with ThreadPoolExecutor(max_workers=workers,thread_name_prefix='neurovram') as pool:
         pending=deque()
+        exhausted=False
         try:
-            for _ in range(workers):
-                try:pending.append(pool.submit(fn,next(iterator)))
-                except StopIteration:break
-            while pending:
-                future=pending.popleft()
-                yield future.result()
-                try:pending.append(pool.submit(fn,next(iterator)))
-                except StopIteration:pass
+            while pending or not exhausted:
+                if stop.is_set():raise InterruptedError('cancelled')
+                cap=worker_count(workers)
+                while not exhausted and len(pending)<cap:
+                    try:job=next(iterator)
+                    except StopIteration:
+                        exhausted=True;break
+                    pending.append(pool.submit(fn,job))
+                if pending:yield pending.popleft().result()
         finally:
             stop.set()
             for future in pending:future.cancel()
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -186,7 +208,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             check_cancel()
             if members is None:
                 raw=adapter.get(source,mount,name)
-                try:new,row=choose(raw,name,max_size,profile,allow_bc1)
+                try:new,row=choose(raw,name,max_size,profile,allow_bc1,adaptive=adaptive)
                 except (ValueError,OSError,NotImplementedError) as exc:
                     return 'skipped',{'file':name,'reason':str(exc)},{}
                 row.update(file=name)
@@ -196,7 +218,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             # Any extraction failure aborts the whole archive, as before.
             original={ext:adapter.get(source,mount,member) for ext,member in members.items()}
             try:
-                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1)
+                replacement,row=process_asset(name,original,cooked_tools,profile=profile,max_size=max_size,cancel=stopped,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive)
             except InterruptedError:raise
             except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
                 return 'skipped',{'file':name,'reason':str(exc)},{}
@@ -257,6 +279,7 @@ def main(argv=None):
     p.add_argument('--workers',type=int,default=0,help='parallel texture jobs: 0 auto, 1 serial, up to 8')
     p.add_argument('--max-size',type=int,default=2048)
     p.add_argument('--allow-bc1',action='store_true',help='only if all targeted DDS are verified color textures')
+    p.add_argument('--adaptive',action='store_true',help='experimental semantic mip and binary-alpha optimization')
     p.add_argument('--allow-cooked-bc1',action='store_true',help='experimental opaque legacy cooked color BC3/BC7 to BC1')
     p.add_argument('--cooked-tool',help='UE4-DDS-Tools src/main.py')
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
@@ -268,7 +291,7 @@ def main(argv=None):
         script=a.cooked_tool or (bundled_cooked() if a.ue_version else None)
         cooked=CookedTools(script,a.ue_version or '') if script else None
         result=optimize_archive(a.source,a.output_pak,adapter=Repak(a.repak),
-            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,cooked_tools=cooked,workers=a.workers)
+            profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,cooked_tools=cooked,workers=a.workers)
         print(json.dumps(result,indent=2))
         return 0
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:

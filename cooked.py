@@ -6,9 +6,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dds import parse
-from neurovram import choose, NON_COLOR, NON_COLOR_BASENAME
-from quality import decode
+from dds import parse, RAW
+from neurovram import choose, NON_COLOR, NON_COLOR_BASENAME, semantic_kind
+from quality import decode, alpha_kind
 from pak import LIMIT,digest
 
 COMPANIONS=('.uasset','.uexp','.ubulk','.uptnl')
@@ -21,11 +21,13 @@ class CookedTools:
         if not VERSION.fullmatch(version):raise ValueError('Provide exact supported Unreal version (4.0–4.27 or 5.0–5.4)')
         self.version=version;self.timeout=timeout
 
-    def run(self,asset,mode,output,texture=None,convert_bc1=False):
+    def run(self,asset,mode,output,texture=None,convert_bc1=False,convert_bc3=False,channel_target=None):
         args=[sys.executable,str(self.script),str(asset)]
         if texture:args.append(str(texture))
         args+=['--mode='+mode,'--version='+self.version,'--save_folder='+str(output)]
         if convert_bc1:args+=['--neurovram_bc1']
+        if convert_bc3:args+=['--neurovram_bc3']
+        if channel_target in {80,83}:args+=['--neurovram_bc4' if channel_target==80 else '--neurovram_bc5']
         if mode=='export':args+=['--export_as=dds','--skip_non_texture']
         # Run only on temporary copies, cap single files, capture errors.
         wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execv(sys.argv[2],sys.argv[2:])"
@@ -42,10 +44,14 @@ class CookedTools:
         self.run(asset,'valid',output)
     def inject(self,asset,texture,output):
         self.run(asset,'inject',output,texture)
+    def inject_channels(self,asset,texture,output,target):
+        self.run(asset,'inject',output,texture,channel_target=target)
+    def inject_bc3(self,asset,texture,output):
+        self.run(asset,'inject',output,texture,convert_bc3=True)
     def inject_bc1(self,asset,texture,output):
         self.run(asset,'inject',output,texture,convert_bc1=True)
 
-def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False):
+def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False,adaptive=False):
     """files: extension -> bytes. Return verified legacy asset group or no change."""
     if '.uasset' not in files or any(e not in COMPANIONS for e in files):
         raise ValueError('unsupported cooked asset group')
@@ -71,25 +77,28 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
         # Only explicitly named color maps, and every source mip must be opaque.
         bc1_gate='disabled'
         if allow_cooked_bc1:
-            if previous.fmt not in {77,78,98,99}:
+            if adaptive and previous.fmt in {28,87,83} and semantic_kind(name,previous.fmt) and previous.alpha_mode not in {2,4}:
+                bc1_gate='eligible'
+            elif previous.fmt not in ({77,78,98,99}|(RAW if adaptive else set())):
                 bc1_gate='not_bc3_or_bc7'
             elif (previous.alpha_mode in {2,4} or NON_COLOR.search(name)
                   or NON_COLOR_BASENAME.search(Path(name).stem)
                   or re.search(r'(?:^|/)(?:widgets|hud|ui)(?:/|$)',name,re.I)
                   or not re.search(r'diffuse|albedo|base[_ -]?colou?r|colou?r|(?:^|_)d$',Path(name).stem,re.I)):
                 bc1_gate='protected_or_unconfirmed_color'
-            elif any(decode(previous,i).getchannel('A').getextrema()!=(255,255)
-                     for i in range(len(previous.levels))):
-                bc1_gate='nonopaque_source_mip'
             else:
-                bc1_gate='eligible'
+                kinds=[alpha_kind(decode(previous,i)) for i in range(len(previous.levels))]
+                if previous.fmt not in RAW and ('continuous' in kinds or ('binary' in kinds and (not adaptive or previous.alpha_mode==3))):
+                    bc1_gate='nonopaque_source_mip'
+                else:
+                    bc1_gate='eligible'
         eligible=bc1_gate=='eligible'
         max_drop=None;fallbacks=0;validated=False;bc1_rejected=None
         expected={'texture'+ext for ext in files}
         optimized=root/'replacement.dds'
         candidate=edit/'texture.uasset'
         while True:
-            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop)
+            new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop,adaptive=adaptive)
             updated=parse(new)
             converted=previous.fmt!=updated.fmt
             row.update(file=name,asset_type='legacy-cooked',format_preserved=not converted,
@@ -99,13 +108,15 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
                 if fallbacks:row['reason']='no safe mip candidate preserves original sidecar set'
                 return None,row
             if converted and (not eligible or (previous.fmt,updated.fmt) not in
-                              {(77,71),(78,72),(98,71),(99,72)}):
+                              {(77,71),(78,72),(98,71),(99,72),(87,71),(87,77),(91,72),(91,78),(28,71),(28,77),(29,72),(29,78),(28,80),(28,83),(87,80),(87,83),(83,80)}):
                 raise ValueError('unsupported cooked format change')
             if not validated:
                 tools.validate(asset,original);check();validated=True
             optimized.write_bytes(new)
             try:
-                if converted:tools.inject_bc1(asset,optimized,edit)
+                if converted and updated.fmt in {80,83}:tools.inject_channels(asset,optimized,edit,updated.fmt)
+                elif converted and updated.fmt in {77,78}:tools.inject_bc3(asset,optimized,edit)
+                elif converted:tools.inject_bc1(asset,optimized,edit)
                 else:tools.inject(asset,optimized,edit)
                 check()
                 actual={p.name for p in edit.iterdir() if p.is_file() and not p.is_symlink()}

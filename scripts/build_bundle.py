@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.8.0'
+VERSION='0.9.0'
 MODULES=('batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))

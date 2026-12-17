@@ -1,12 +1,16 @@
 """Offline DDS candidate selection. Source files are never written."""
 import argparse
+from collections import OrderedDict
+from copy import deepcopy
+import threading
+import hashlib
 import json
 import pathlib
 import os
 import re
 import tempfile
-from dds import parse, COLOR, SRGB, NAMES
-from quality import decode, encode_bc1, measure
+from dds import parse, COLOR, SRGB, NAMES, RAW, size
+from quality import decode, encode_bc1, measure, alpha_kind, semantic_measure, encode_bc3, encode_bc4, encode_bc5
 from ue5 import inventory
 
 PROFILES={'quality':(.98,40.),'balanced':(.95,35.),'extreme':(.90,30.),'maximum':(.85,27.)}
@@ -15,52 +19,168 @@ NON_COLOR=re.compile(r'(^|[^a-z0-9])(normal|norm|nrm|n|mask|orm|rma|roughness|me
 # Protect concatenated map names too (e.g. ChairNORMALS, Metalness).
 NON_COLOR_BASENAME=re.compile(r'normal|norm$|nrm$|rough|metal|specular|specu?$|occlusion|opacity|op$|transparen|transp$|mask|height|displacement|bump|gloss|refl|ref[0-9]+l$|depth|lightmap|shadowmap|alpha|emiss|glow|magic|logo|controller|godray|builtdata|subsurface|sub$|(?:^|_)(?:m|ao|n)$',re.I)
 
-def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None):
+# Only explicit map names; never infer arbitrary channel packing.
+NORMAL_MAP=re.compile(r'normal|norms?$|nrm$|(?:^|_)n$',re.I)
+SCALAR_MAP=re.compile(r'roughness|rough$|metallic|metalness|occlusion|specular|specu?$|(?:^|_)(?:ao|orm|rma|roughness|metallic|specular)$',re.I)
+COLOR_NAME=re.compile(r'diffuse|albedo|base[_ -]?colou?r|colou?r|(?:^|_)d$',re.I)
+CRITICAL_MAP=re.compile(r'opacity|transparen|transp$|alpha|mask|height|displacement|bump|glow|emiss|lut|font|logo|reflection|lightmap|shadowmap|subsurface|depth|(?:^|/)(?:widgets|hud|ui)(?:/|$)',re.I)
+
+def semantic_kind(name,fmt):
+    stem=pathlib.PurePosixPath(name).stem
+    if CRITICAL_MAP.search(name):return None
+    if fmt in {28,87,83} and NORMAL_MAP.search(stem):return 'normal'
+    if fmt in {28,87,71,74,77,80,83,98} and SCALAR_MAP.search(stem) and not NORMAL_MAP.search(stem):return 'scalar'
+    return None
+
+
+def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False):
     original=parse(data)
     result={'format':NAMES[original.fmt],'width':original.width,'height':original.height,
             'before_bytes':original.payload_bytes,'after_bytes':original.payload_bytes,'saved_bytes':0}
-    if original.fmt not in COLOR or original.alpha_mode in {2,4} or NON_COLOR.search(name) or NON_COLOR_BASENAME.search(pathlib.PurePosixPath(name).stem):
+    classified=semantic_kind(name,original.fmt) if adaptive else None
+    if original.fmt in RAW and (not adaptive or (not classified and not COLOR_NAME.search(pathlib.PurePosixPath(name).stem)) or CRITICAL_MAP.search(name)):
+        return data,dict(result,reason='raw texture not explicitly confirmed as adaptive color')
+    protected=original.fmt not in COLOR or (adaptive and CRITICAL_MAP.search(name)) or NON_COLOR.search(name) or NON_COLOR_BASENAME.search(pathlib.PurePosixPath(name).stem)
+    semantic=classified if protected or original.fmt in RAW else None
+    if (protected and not semantic) or original.alpha_mode in {2,4}:
         return data,dict(result,reason='protected format, alpha semantics or filename')
     min_ssim,min_psnr=PROFILES[profile]
-    # Enumerate permitted drops without decoding any images; same-format
-    # payload decreases monotonically, so the first passing deepest mip wins.
     drops=[]
     for drop in range(1,len(original.levels)):
         if max(original.dimensions(drop-1))<=max_size or (max_drop is not None and drop>max_drop):break
         drops.append(drop)
-    if not drops and not allow_bc1:return data,dict(result,reason='already within target or no removable mips')
+    can_convert=allow_bc1 and not semantic and original.fmt in ({74,75,77,78,98,99}|(RAW if adaptive else set()))
+    channel_convert=adaptive and allow_bc1 and semantic and original.fmt in {28,87,83}
+    if not drops and not can_convert and not channel_convert:return data,dict(result,reason='already within target or no removable mips')
     reference=decode(original)
     def accept(metrics):
         return metrics is not None and metrics['ssim']>=min_ssim and metrics['psnr_db']>=min_psnr and metrics['alpha_max_error']==0
     best=data
-    for drop in ([0]+drops if allow_bc1 else reversed(drops)):
+    def record(candidate,score,method,drop):
+        nonlocal best
+        parsed=parse(candidate)
+        if parsed.payload_bytes>=result['after_bytes']:return
+        best=candidate
+        result.update(after_bytes=parsed.payload_bytes,saved_bytes=original.payload_bytes-parsed.payload_bytes,
+                      output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
+                      method=method,metrics=score,mip_drop=drop)
+    # Same-format search is independent of transcoding. Deepest passing wins.
+    for drop in reversed(drops):
         image=decode(original,drop)
-        metrics=measure(reference,image,min_psnr=min_psnr,exact_alpha=True)
-        if not accept(metrics): continue
-        options=[(original.build(drop=drop),metrics,'mip-only')]
-        if allow_bc1 and original.fmt in {74,75,77,78,98,99}:
-            target=72 if original.fmt in SRGB else 71
-            try:
-                levels=[encode_bc1(decode(original,i)) for i in range(drop,len(original.levels))]
-                candidate=original.build(drop,target,levels)
-                check=parse(candidate)
-                all_metrics=[measure(decode(original,drop+i),decode(check,i)) for i in range(len(levels))]
-                combined=measure(reference,decode(check))
-                if all(accept(m) for m in all_metrics) and accept(combined):
-                    options.append((candidate,combined,'bc1'+('+mip' if drop else '')))
-            except (OSError,ValueError):
-                pass
-        for candidate,score,method in options:
-            parsed=parse(candidate)
-            if parsed.payload_bytes<result['after_bytes']:
-                best=candidate
-                result.update(after_bytes=parsed.payload_bytes,
-                    saved_bytes=original.payload_bytes-parsed.payload_bytes,
-                    output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
-                    method=method,metrics=score,mip_drop=drop)
-        if not allow_bc1 and best!=data:break
+        score=semantic_measure(reference,image,semantic,profile) if semantic else measure(reference,image,min_psnr=min_psnr,exact_alpha=True)
+        if accept(score):
+            record(original.build(drop=drop),score,'semantic-mip' if semantic else 'mip-only',drop)
+            break
+    if channel_convert:
+        # Only drop channels whose actual GPU values already equal the target
+        # defaults in *every* original mip. Never infer packing or reconstruct Z.
+        def channels_fit(target):
+            for i in range(len(original.levels)):
+                im=decode(original,i)
+                if im.getchannel('A').getextrema()!=(255,255) or im.getchannel('B').getextrema()!=(0,0):
+                    return False
+                if target==80 and im.getchannel('G').getextrema()!=(0,0):return False
+            return True
+        for target in ([80,83] if semantic=='scalar' and original.fmt in RAW else [83] if original.fmt in RAW else [80] if semantic=='scalar' else []):
+            if not channels_fit(target):continue
+            verified={}
+            for drop in reversed([0]+drops):
+                if sum(size(*original.dimensions(i),target) for i in range(drop,len(original.levels)))>=result['after_bytes']:break
+                try:
+                    payloads=[]
+                    for i in range(drop,len(original.levels)):
+                        if i not in verified:
+                            im=decode(original,i)
+                            payload=encode_bc4(im) if target==80 else encode_bc5(im)
+                            if original.fmt==83 and target==80:
+                                payload=b''.join(original.levels[i][j:j+8] for j in range(0,len(original.levels[i]),16))
+                            check=parse(original.build(i,target,[payload]))
+                            verified[i]=(payload,semantic_measure(im,decode(check),semantic,profile))
+                        payload,score=verified[i]
+                        if not accept(score):break
+                        payloads.append(payload)
+                    if len(payloads)!=len(original.levels)-drop:continue
+                    candidate=original.build(drop,target,payloads)
+                    score=semantic_measure(reference,decode(parse(candidate)),semantic,profile)
+                    if accept(score):
+                        record(candidate,score,NAMES[target].lower()+('+mip' if drop else ''),drop)
+                        break
+                except (OSError,ValueError):
+                    continue
+    if can_convert:
+        kinds=[alpha_kind(decode(original,i)) for i in range(len(original.levels))]
+        # BC1 can preserve opaque/binary alpha only. Raw textures also get
+        # a BC3 candidate, whose decoded alpha must match every source mip.
+        targets=[]
+        if 'continuous' not in kinds and ((adaptive and original.alpha_mode!=3) or all(k=='opaque' for k in kinds)):
+            targets.append(72 if original.fmt in SRGB else 71)
+        if original.fmt in RAW and (original.alpha_mode!=3 or all(k=='opaque' for k in kinds)):targets.append(78 if original.fmt in SRGB else 77)
+        for target in targets:
+            levels=[None]*len(kinds)
+            def encoded(i):
+                if levels[i] is None:
+                    img=decode(original,i)
+                    payload=(encode_bc1(img,binary=adaptive,bc3_payload=original.levels[i] if original.fmt in {77,78} else None)
+                             if target in {71,72} else encode_bc3(img))
+                    d=parse(original.build(i,target,[payload]))
+                    m=measure(img,decode(d),min_psnr=min_psnr,exact_alpha=True)
+                    levels[i]=(payload,accept(m))
+                return levels[i]
+            for drop in reversed([0]+drops):
+                if sum(size(*original.dimensions(i),target) for i in range(drop,len(kinds)))>=result['after_bytes']:break
+                try:
+                    retained=[encoded(i) for i in range(drop,len(kinds))]
+                    if not all(ok for _,ok in retained):continue
+                    candidate=original.build(drop,target,[payload for payload,_ in retained])
+                    score=measure(reference,decode(parse(candidate)),min_psnr=min_psnr,exact_alpha=True)
+                    if accept(score):
+                        method=('bc1-binary-alpha' if 'binary' in kinds[drop:] else 'bc1') if target in {71,72} else 'bc3'
+                        record(candidate,score,method+('+mip' if drop else ''),drop)
+                        break
+                except (OSError,ValueError):
+                    continue
     if best==data:result['reason']='no candidate passed quality gates'
     return best,result
+
+# Small content-addressed in-process LRU. Never trusts a disk cache or
+# persists game texture bytes. Every cooked hit still passes serialization
+# and round-trip checks. Include every filename-derived decision in the key.
+_CACHE=OrderedDict()
+_CACHE_LOCK=threading.Lock()
+_CACHE_BYTES=0
+_CACHE_HITS=0
+_CACHE_MISSES=0
+_CACHE_LIMIT=32*1024**2
+_CACHE_ENTRIES=512
+
+def cache_stats():
+    with _CACHE_LOCK:
+        return dict(hits=_CACHE_HITS,misses=_CACHE_MISSES,entries=len(_CACHE),bytes=_CACHE_BYTES)
+
+def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False):
+    global _CACHE_BYTES,_CACHE_HITS,_CACHE_MISSES
+    stem=pathlib.PurePosixPath(name).stem
+    policy=(bool(NON_COLOR.search(name)),bool(NON_COLOR_BASENAME.search(stem)),
+            bool(CRITICAL_MAP.search(name)),bool(COLOR_NAME.search(stem)),
+            bool(NORMAL_MAP.search(stem)),bool(SCALAR_MAP.search(stem)))
+    key=(hashlib.sha256(data).digest(),policy,max_size,profile,allow_bc1,max_drop,adaptive)
+    with _CACHE_LOCK:
+        hit=_CACHE.get(key)
+        if hit is not None:
+            _CACHE_HITS+=1;_CACHE.move_to_end(key)
+            output,row,weight=hit
+            return (data if output is None else output),deepcopy(row)
+        _CACHE_MISSES+=1
+    output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive)
+    stored=None if output==data else output
+    weight=(len(stored) if stored is not None else 0)+2048
+    if weight<=2*1024**2:
+        with _CACHE_LOCK:
+            if key not in _CACHE:
+                _CACHE[key]=(stored,deepcopy(row),weight);_CACHE_BYTES+=weight
+                while _CACHE_BYTES>_CACHE_LIMIT or len(_CACHE)>_CACHE_ENTRIES:
+                    _,(_,_,old)=_CACHE.popitem(last=False);_CACHE_BYTES-=old
+    return output,row
 
 def write_new(path,data,root):
     # Reject existing output files and symlink components; publish only complete files.
@@ -84,6 +204,7 @@ def main(argv=None):
     p.add_argument('--max-size',type=int,default=2048,help='target size; quality gate may retain higher resolution')
     p.add_argument('--profile',choices=PROFILES,default='balanced')
     p.add_argument('--allow-bc1',action='store_true',help='opt in ONLY for verified color DDS sets; external engine format metadata may require updates')
+    p.add_argument('--adaptive',action='store_true',help='experimental semantic mip and binary-alpha optimization')
     p.add_argument('--ue5-inventory',action='store_true')
     a=p.parse_args(argv)
     if a.max_size<1 or not a.source.is_dir():p.error('valid source directory and positive size required')
@@ -100,7 +221,7 @@ def main(argv=None):
             if not f.resolve().is_relative_to(root):raise ValueError('source escapes root')
             if f.stat().st_size>128*1024*1024:raise ValueError('file exceeds 128 MiB safety limit')
             raw=f.read_bytes()
-            new,row=choose(raw,str(rel),a.max_size,a.profile,a.allow_bc1)
+            new,row=choose(raw,str(rel),a.max_size,a.profile,a.allow_bc1,adaptive=a.adaptive)
             if out and new!=raw:write_new(out/rel,new,out)
             changed+=new!=raw;total+=row['saved_bytes']
             print(json.dumps({'file':str(rel),**row}))

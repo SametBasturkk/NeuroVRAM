@@ -1,4 +1,4 @@
-"""Strict single-surface BC DDS parser and writer."""
+"""Strict single-surface BC and tightly packed DX10 RGBA8/BGRA8 DDS."""
 from dataclasses import dataclass
 import struct
 
@@ -9,14 +9,17 @@ BLOCK = {71:8,72:8,74:16,75:16,77:16,78:16,80:8,81:8,
 NAMES = {71:'BC1',72:'BC1_SRGB',74:'BC2',75:'BC2_SRGB',77:'BC3',
          78:'BC3_SRGB',80:'BC4',81:'BC4_SNORM',83:'BC5',84:'BC5_SNORM',
          95:'BC6H',96:'BC6H_SFLOAT',98:'BC7',99:'BC7_SRGB'}
-COLOR = {71,72,74,75,77,78,98,99}
-SRGB = {72,75,78,99}
+RAW = {28,29,87,91}
+NAMES.update({28:'RGBA8',29:'RGBA8_SRGB',87:'BGRA8',91:'BGRA8_SRGB'})
+COLOR = {71,72,74,75,77,78,98,99}|RAW
+SRGB = {72,75,78,99,29,91}
 MAX_DIM = 8192
 
 def u32(data, offset):
     return struct.unpack_from('<I',data,offset)[0]
 
 def size(w,h,fmt):
+    if fmt in RAW:return w*h*4
     return ((w+3)//4)*((h+3)//4)*BLOCK[fmt]
 
 @dataclass(frozen=True)
@@ -49,9 +52,10 @@ class DDS:
             raise ValueError('invalid output mip sizes')
         header=bytearray(self.header)
         struct.pack_into('<II',header,12,h,w)
-        struct.pack_into('<I',header,20,len(levels[0]))
+        struct.pack_into('<I',header,20,w*4 if fmt in RAW else len(levels[0]))
         struct.pack_into('<I',header,28,len(levels) if len(levels)>1 else 0)
         flags=(u32(header,8)|0x81007)&~(0x8|0x800000|0x20000)
+        if fmt in RAW:flags=(flags&~0x80000)|0x8
         caps=(u32(header,108)|0x1000)&~(0x8|0x400000)
         if len(levels)>1:
             flags|=0x20000
@@ -59,12 +63,12 @@ class DDS:
         struct.pack_into('<I',header,8,flags)
         struct.pack_into('<I',header,108,caps)
         if fmt!=self.fmt:
-            if fmt not in (71,72) or self.fmt not in COLOR:
+            if not (fmt in (71,72) and self.fmt in COLOR or fmt in (77,78) and self.fmt in RAW or fmt in (80,83) and self.fmt in {28,87,83}):
                 raise ValueError('unsupported format conversion')
             if self.dx10:
                 struct.pack_into('<I',header,128,fmt)
-            elif fmt==71:
-                header[84:88]=b'DXT1'
+            elif fmt in {71,80,83}:
+                header[84:88]={71:b'DXT1',80:b'ATI1',83:b'ATI2'}[fmt]
             else:
                 raise ValueError('cannot change legacy color space')
         return bytes(header)+b''.join(levels)
@@ -88,7 +92,9 @@ def parse(data):
             raise ValueError('unsupported DX10 resource')
     else:
         fmt=LEGACY.get(fourcc)
-    if fmt not in BLOCK: raise ValueError('unsupported BC format')
+    if fmt not in BLOCK and fmt not in RAW: raise ValueError('unsupported BC format')
+    if fmt in RAW and (not dx10 or (u32(data,8)&8 and u32(data,20)!=w*4)):
+        raise ValueError('unsupported raw DDS row pitch')
     mips=max(1,mips)
     if mips>max(w,h).bit_length(): raise ValueError('invalid mip count')
     sizes=[size(max(1,w>>i),max(1,h>>i),fmt) for i in range(mips)]

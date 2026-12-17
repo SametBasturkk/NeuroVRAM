@@ -1,0 +1,268 @@
+{
+  "synthetic_pixels": true,
+  "profile": "balanced",
+  "template": "WhatNeverWas/Content/Attic/Props/Books/BookDIFFUSE",
+  "game_sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "fixture_sha256": "855a6a0bfd1fbb4fe6b38510378ef08f6f96c76eb8a5d8122f6d359e6924b90d",
+  "overlay_verified": true,
+  "elapsed_seconds": 4.130763265999974,
+  "changed": [
+    {
+      "format": "BC3",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 349552,
+      "after_bytes": 174776,
+      "saved_bytes": 174776,
+      "output_format": "BC1",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc1",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorBC3.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "28b67ea31f8d744fe46a814c1ee8e83158c625b3529d2146c568622e426c0788",
+        ".uexp": "f77ea40e865e00af563e9e12bea5c7a4222f3b4e404fd0e15138efada0e92ea2",
+        ".ubulk": "5e21322584f3fa5abf40b97bbf84a905a33309755b83c7aa61364d2ec47c92b4"
+      },
+      "output_hashes": {
+        ".uasset": "c6a1b54e4852411dc1860585489f7c0eecb58996e6959e3a36f2dc98be8c9d65",
+        ".uexp": "ca94bfef5a3ec8a6003f2004cf4fb6fa08b08cb940bd75ebaf022a5f4948f368",
+        ".ubulk": "347deb99a114888c72902b65ea77d244ed71e2cb8a8106fc8e2921d8c6f5a418"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BC7",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 349552,
+      "after_bytes": 174776,
+      "saved_bytes": 174776,
+      "output_format": "BC1",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc1",
+      "metrics": {
+        "ssim": 0.9990855654080709,
+        "psnr_db": 38.1308036086791,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorBC7.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "6a29c1313635144521cbc1bba363032be14c9131ac3e6cdb11bf3f22dc4b14a2",
+        ".uexp": "baabba0110d7e0decc13ac20790b52668676476cb6ac2f3b9d88299009ed3542",
+        ".ubulk": "687fee3caafd8f803efce24cb265dc5ff4665f5cdfa440075d49089752eac9d4"
+      },
+      "output_hashes": {
+        ".uasset": "e8e9d885ca5d7f16bc95a3cb87fe4a2ac9202a92e88df76c2c136fde4b1b0fbb",
+        ".uexp": "8ad4037ce0ca4680236d6bc299f18889ab6d63e15e1de1a79c8d3af6063f64aa",
+        ".ubulk": "347deb99a114888c72902b65ea77d244ed71e2cb8a8106fc8e2921d8c6f5a418"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BC3",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 349552,
+      "after_bytes": 174776,
+      "saved_bytes": 174776,
+      "output_format": "BC1",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc1-binary-alpha",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorBinary.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "28b67ea31f8d744fe46a814c1ee8e83158c625b3529d2146c568622e426c0788",
+        ".uexp": "32d6dcf0414c1aa4dfa37d7ad0cc4d566926d0f8778ddb0709a24bf8b045869c",
+        ".ubulk": "0b4f6102cf835266889fb4440553bf952d94b6167fd5373174e8dabe22047089"
+      },
+      "output_hashes": {
+        ".uasset": "c6a1b54e4852411dc1860585489f7c0eecb58996e6959e3a36f2dc98be8c9d65",
+        ".uexp": "b11143559fdc1543ef4cdc4fbd4a5edcef58a5a088cfda3dcd9815782f689deb",
+        ".ubulk": "6392e6c3014d7ef2b6561718912875f76db17c13a566f85800ce1805b89955fe"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BGRA8",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 1398100,
+      "after_bytes": 349552,
+      "saved_bytes": 1048548,
+      "output_format": "BC5",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc5",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0,
+        "semantic_kind": "normal",
+        "min_channel_psnr_db": 99.0,
+        "max_channel_error": null,
+        "semantic_p95_limit": 6.0,
+        "fraction_above_p95_limit": 0.0,
+        "mean_normal_angle_deg": 0.0,
+        "max_normal_angle_deg": 0.0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorNormal.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "60fa5bf58f0a761709c217a948c5bcf0a4b6830dae6a207cf3002fb872c39c52",
+        ".uexp": "b834fe092a6d30b27366eb253d97aceb8f71e16f23dc2fdc26d96dd3733584ac",
+        ".ubulk": "07eb555bf6ac656f08a1101f9c1fb48962edde25b2c948ce0b1cc4fff2be80cd"
+      },
+      "output_hashes": {
+        ".uasset": "d4049bc23ee0f817c06cc9dafe326974ac89e37bbab24aa935b928afb786f7b3",
+        ".uexp": "4cbcdbd99f02b1f62ea58382f8488ffaa53c21983845061038419227392c8aec",
+        ".ubulk": "726892dcaaed13625f7b7a03e8f178058711a318b0bd115ba1fe31c5e937d10b"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BGRA8",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 1398100,
+      "after_bytes": 349552,
+      "saved_bytes": 1048548,
+      "output_format": "BC3",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc3",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorRawContinuous.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "60fa5bf58f0a761709c217a948c5bcf0a4b6830dae6a207cf3002fb872c39c52",
+        ".uexp": "bc36bd7c85dc4988b5425602031d28fccdeb5d6796e301124e90267045cad69f",
+        ".ubulk": "03ac9f3218b24cd8fecb2b031b69d788058294f508d0e833dbad638ea7ff3092"
+      },
+      "output_hashes": {
+        ".uasset": "e04fbca7e7829a59493b677bcece291d59fc9627760ddb5bd25f45e8caec0452",
+        ".uexp": "f5384b56bc0d52e6dc8ce63f7c195968c38a8278e19f653e76a451a214b4f0f0",
+        ".ubulk": "74bbd372664b370202e1f7bf9c2c1dc3e525a4e05443673dbe5112f1918a78bd"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BGRA8",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 1398100,
+      "after_bytes": 174776,
+      "saved_bytes": 1223324,
+      "output_format": "BC1",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc1",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorRawOpaque.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "60fa5bf58f0a761709c217a948c5bcf0a4b6830dae6a207cf3002fb872c39c52",
+        ".uexp": "8ec2c57c9d5749d227be46716991b40cbcbfb07a147b0784c4f7665a0888506c",
+        ".ubulk": "4b7b9ea6a52044e0b83b9e0a56d885bd0cce40c32be8b44e0c8fe5c736dd163a"
+      },
+      "output_hashes": {
+        ".uasset": "d0e57f54f82e17587fae7ed88499f2600ef335ef014819e587b680f88e353331",
+        ".uexp": "64a6a03cb3b0258940bc4483ca5e415ade79df72fd01c4741a9e155f21f33b3d",
+        ".ubulk": "bc714917d42f858d685030e780f6ea1e9ddaed6ccdbfe4433ec07b873de77602"
+      },
+      "roundtrip_verified": true
+    },
+    {
+      "format": "BGRA8",
+      "width": 512,
+      "height": 512,
+      "before_bytes": 1398100,
+      "after_bytes": 174776,
+      "saved_bytes": 1223324,
+      "output_format": "BC4",
+      "output_width": 512,
+      "output_height": 512,
+      "method": "bc4",
+      "metrics": {
+        "ssim": 1.0,
+        "psnr_db": 99.0,
+        "alpha_max_error": 0,
+        "semantic_kind": "scalar",
+        "min_channel_psnr_db": 99.0,
+        "max_channel_error": 0.0,
+        "semantic_p95_limit": 6,
+        "fraction_above_p95_limit": 0.0
+      },
+      "mip_drop": 0,
+      "file": "FixtureColorRoughness.uasset",
+      "asset_type": "legacy-cooked",
+      "format_preserved": false,
+      "sidecar_fallbacks": 0,
+      "bc1_eligible": true,
+      "bc1_gate": "eligible",
+      "source_hashes": {
+        ".uasset": "60fa5bf58f0a761709c217a948c5bcf0a4b6830dae6a207cf3002fb872c39c52",
+        ".uexp": "d9669b0a9c0454c562e68ca4f4e2ef4d49d7d9f92b93caed0362918110191ed7",
+        ".ubulk": "ea18f4d0780166ade3f75ecc6c3860d2e20ba8bb515dac2c3aeb7fc711d4a634"
+      },
+      "output_hashes": {
+        ".uasset": "1c6a76fefc1e77a6d2f2067ab7bf46cf6f3e9d34aa54845c095d012082d846e5",
+        ".uexp": "dcc6b45439b9d65656072fdfd2cc4e359970dc4cef9e1f9a34c11e215e70275a",
+        ".ubulk": "e474a0d70af248182f38a3d0d45b1794a640db61eda7f461467e999306dacf8c"
+      },
+      "roundtrip_verified": true
+    }
+  ]
+}

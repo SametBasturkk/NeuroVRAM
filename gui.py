@@ -23,11 +23,11 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('NeuroVRAM — Game Texture Optimizer')
-        self.geometry('1150x810');self.minsize(990,760);self.configure(bg=BG)
+        self.geometry('1150x850');self.minsize(990,800);self.configure(bg=BG)
         self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
         self.repak=tk.StringVar(value=resolve_binary('repak'))
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048');self.workers=tk.StringVar(value='0')
-        self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.permission=tk.BooleanVar(value=False)
+        self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.permission=tk.BooleanVar(value=False)
         self.cooked_script=tk.StringVar(value=bundled_cooked() or '');self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value=resolve_binary('retoc'));self.asset_filter=tk.StringVar(value='')
         self.progress=tk.DoubleVar(value=0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
@@ -82,7 +82,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.8  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.9  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -111,8 +111,10 @@ class App(tk.Tk):
         workers.pack(side='right');self.controls.append(workers)
         cb1=ttk.Checkbutton(config,text='BC1 dönüşümü (yalnızca doğrulanmış renk texture’ları)',variable=self.bc1)
         cb1.pack(fill='x',pady=(13,3));self.controls.append(cb1)
-        cb2=ttk.Checkbutton(config,text='Deneysel cooked BC3/BC7 → BC1 (opak renk)',variable=self.cooked_bc1)
+        cb2=ttk.Checkbutton(config,text='Deneysel cooked BC format dönüşümü',variable=self.cooked_bc1)
         cb2.pack(anchor='w');self.controls.append(cb2)
+        cb3=ttk.Checkbutton(config,text='Adaptif: RAW / normal / materyal / ikili alpha',variable=self.adaptive)
+        cb3.pack(anchor='w');self.controls.append(cb3)
         auth=ttk.Checkbutton(config,text='Bu oyunun dosyalarını modifiye etme iznim var',variable=self.permission)
         auth.pack(fill='x',pady=(3,8));self.controls.append(auth)
 
@@ -217,7 +219,7 @@ class App(tk.Tk):
         if build and not self.destination.get().strip():
             messagebox.showerror('Çıktı','Çıktı klasörünü seçin.');return
         config=dict(source=source,output=self.destination.get().strip() if build else None,
-                    profile=self.profile.get(),max_size=int(self.size.get()),allow_bc1=self.bc1.get(),allow_cooked_bc1=self.cooked_bc1.get(),workers=int(self.workers.get()),
+                    profile=self.profile.get(),max_size=int(self.size.get()),allow_bc1=self.bc1.get(),allow_cooked_bc1=self.cooked_bc1.get(),adaptive=self.adaptive.get(),workers=int(self.workers.get()),
                     repak=self.repak.get().strip() or None,cooked_tool=(self.cooked_script.get().strip() or None) if self.ue_version.get() else None,ue_version=self.ue_version.get() or None,retoc=(self.retoc.get().strip() or None) if self.asset_filter.get().strip() else None,asset_filter=self.asset_filter.get().strip() or None)
         self.stop.clear();self.last_output=None;self.open_output.configure(state='disabled')
         self._busy(True);self.progress.set(0);self.status.set('Oyun klasörü taranıyor…')

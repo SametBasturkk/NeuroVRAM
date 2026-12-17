@@ -54,6 +54,9 @@ def get_args():  # pragma: no cover
     parser.add_argument("--convert_to", default="tga", type=str,
                         help=("format for convert mode."
                               " tga, hdr, png, jpg, bmp, and DXGI formats (e.g. BC1_UNORM) are available."))
+    parser.add_argument("--neurovram_bc4", action="store_true", help="Internal: retarget a channel-compatible texture to BC4")
+    parser.add_argument("--neurovram_bc5", action="store_true", help="Internal: retarget a channel-compatible texture to BC5")
+    parser.add_argument("--neurovram_bc3", action="store_true", help="Internal: retarget raw legacy Texture2D to BC3")
     parser.add_argument("--neurovram_bc1", action="store_true", help="Internal: retarget a legacy Texture2D to BC1")
     parser.add_argument("--no_mipmaps", action="store_true",
                         help="force no mips to dds and uasset.")
@@ -193,7 +196,17 @@ def inject(folder, file, args, texture_file=None):
         raise RuntimeError(f"Unsupported texture format. ({ext})")
 
     textures = asset.get_texture_list()
-    if args.neurovram_bc1:
+    targets = [(flag, name, fmt) for flag, name, fmt in (
+        (args.neurovram_bc1, "PF_DXT1", DXGI_FORMAT.BC1_UNORM),
+        (args.neurovram_bc3, "PF_DXT5", DXGI_FORMAT.BC3_UNORM),
+        (args.neurovram_bc4, "PF_BC4", DXGI_FORMAT.BC4_UNORM),
+        (args.neurovram_bc5, "PF_BC5", DXGI_FORMAT.BC5_UNORM)) if flag]
+    if len(targets) > 1:
+        raise RuntimeError("Conflicting retarget modes")
+    retarget = bool(targets)
+    if retarget:
+        _, target, expected = targets[0]
+    if retarget:
         if len(textures) != 1 or ext != "dds" or args.force_uncompressed or args.no_mipmaps:
             raise RuntimeError("BC1 retarget requires exactly one DDS and texture")
         original_names = [(str(n), getattr(n, "hash", None)) for n in asset.name_list]
@@ -269,11 +282,11 @@ def inject(folder, file, args, texture_file=None):
                     dds = DDS.load(temp_dds)
 
         # inject the DDS
-        if args.neurovram_bc1:
-            if dds.header.dxgi_format != DXGI_FORMAT.BC1_UNORM:
-                raise RuntimeError("Expected BC1 UNORM DDS")
-            tex.neurovram_change_to_bc1()
-        tex.inject_dds(dds)
+        if retarget:
+            if dds.header.dxgi_format != expected:
+                raise RuntimeError("Unexpected DDS target format")
+            tex.neurovram_change_to_bc1(target)
+        tex.inject_dds(dds, logical_dimensions=retarget)
         if args.no_mipmaps:
             tex.remove_mipmaps()
 
@@ -281,13 +294,13 @@ def inject(folder, file, args, texture_file=None):
     asset.update_package_source(is_official=False)
     new_file = os.path.join(args.save_folder, file)
     asset.save(new_file)
-    if args.neurovram_bc1:
+    if retarget:
         check = Uasset(new_file, version=args.version)
         names = [(str(n), getattr(n, "hash", None)) for n in check.name_list]
         texture, = check.get_texture_list()
         if (names[:len(original_names)] != original_names or
-                texture.props != original_props or texture.pixel_format != "PF_DXT1" or
-                str(check.name_list[texture.pixel_format_name_id]) != "PF_DXT1"):
+                texture.props != original_props or texture.pixel_format != target or
+                str(check.name_list[texture.pixel_format_name_id]) != target):
             raise RuntimeError("BC1 metadata round-trip mismatch")
 
 

@@ -96,6 +96,37 @@ class IoStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'filter'):
             optimize_iostore(self.source,self.out,retoc=self.adapter,cooked_tools=Serializer(),version='5.3',asset_filter='')
 
+    def test_parallel_evaluation_order_and_original_preservation(self):
+        import threading,time
+        from unittest.mock import patch
+        names=[f'Game/Content/Textures/T_Diffuse{i}.uasset' for i in range(4)]
+        class Multi(FakeRetoc):
+            def list(self,source):
+                return [('pakchunk0',f'{i:024x}',n) for i,n in enumerate(names)]
+            def extract(self,source,output,version,filters,*,scripts=True):
+                for n in names:
+                    p=output/n;p.parent.mkdir(parents=True,exist_ok=True)
+                    p.write_bytes(self.payload);p.with_suffix('.uexp').write_bytes(b'exports')
+        class Tracking(Serializer):
+            def __init__(self):
+                self.lock=threading.Lock();self.active=0;self.peak=0
+            def export(self,asset,out):
+                with self.lock:
+                    self.active+=1;self.peak=max(self.peak,self.active)
+                try:
+                    time.sleep(.015);super().export(asset,out)
+                finally:
+                    with self.lock:self.active-=1
+        serial=optimize_iostore(self.source,retoc=Multi(),cooked_tools=Serializer(),
+                   version='5.3',asset_filter='/Textures/',max_size=32,workers=1)
+        tracking=Tracking();before=preflight(self.source)[0]
+        with patch('pak.memory_available',return_value=8*1024**3):
+            parallel=optimize_iostore(self.source,retoc=Multi(),cooked_tools=tracking,
+                    version='5.3',asset_filter='/Textures/',max_size=32,workers=3)
+        self.assertEqual(serial['changed'],parallel['changed'])
+        self.assertGreater(tracking.peak,1);self.assertLessEqual(tracking.peak,3)
+        self.assertEqual(before,preflight(self.source)[0])
+
     def test_optional_real_iostore(self):
         import os
         from iostore import Retoc

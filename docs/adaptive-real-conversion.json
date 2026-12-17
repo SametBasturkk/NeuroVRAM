@@ -1,0 +1,35 @@
+[
+  {
+    "format": "BGRA8",
+    "width": 2048,
+    "height": 1025,
+    "before_bytes": 8396800,
+    "after_bytes": 1052672,
+    "saved_bytes": 7344128,
+    "output_format": "BC1",
+    "output_width": 2048,
+    "output_height": 1025,
+    "method": "bc1",
+    "metrics": {
+      "ssim": 0.9528745138868497,
+      "psnr_db": 32.39171371531741,
+      "alpha_max_error": 0
+    },
+    "mip_drop": 0,
+    "file": "WhatNeverWas/Content/Attic/Props/Globe/GlobeDIFFUSE.uasset",
+    "asset_type": "legacy-cooked",
+    "format_preserved": false,
+    "sidecar_fallbacks": 0,
+    "bc1_eligible": true,
+    "bc1_gate": "eligible",
+    "source_hashes": {
+      ".uasset": "cd26deec02a6850cca5975afdbb715d9e33836dbdb47c200d8698d77e1bebc0a",
+      ".uexp": "01114d27d9962d65c43266fd6b14140647e9923463fde4213ddf88ef8626dd8b"
+    },
+    "output_hashes": {
+      ".uasset": "88c1e8c1f150e66e92db0cf3b7b4248c33721a4f57e25a33da8fc26ffe9ee0af",
+      ".uexp": "30125be4a37556f57bfa6c579b720a102d1364a467639136da122ad553547781"
+    },
+    "roundtrip_verified": true
+  }
+]

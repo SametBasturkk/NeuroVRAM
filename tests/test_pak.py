@@ -74,6 +74,8 @@ class PackageTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
     def test_worker_limits(self):
         self.assertIn(worker_count(),range(1,5))
+        with patch('pak.memory_available',return_value=2*1024**3):
+            self.assertEqual(worker_count(8),1)
         for n in (-1,9):
             with self.assertRaises(ValueError):worker_count(n)
     def test_overlay(self):

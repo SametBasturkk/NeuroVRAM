@@ -20,7 +20,7 @@ Local modifications:
 - retoc uses the same local patched repak and oodle_loader sources, pinned to
   its original Cargo.lock git revision. Its lockfile uses local source entries
   for those packages. The jmap and ser-hex library crates are also local, pinned to the original lockfile; unused workspace members omitted. Other Rust dependencies follow Cargo.lock.
-- UE4-DDS-Tools is used for same-format DDS extraction/injection only. No
+- UE4-DDS-Tools is used for DDS extraction/injection and opt-in legacy pixel-format retargeting. Logical texture dimensions are preserved separately from block padding. No
   Texconv binaries, GUI, Windows Python or external game assets bundled.
 
 Cargo build requires access to Cargo registries. No upstream git fetch needed. A produced distribution does not download those dependencies at runtime. The pinned ser-hex snapshot declares MIT OR Apache-2.0 in its Cargo manifest but has no standalone license file; see its provenance notice. Third-party source licenses are distinct from NeuroVRAM's own code.

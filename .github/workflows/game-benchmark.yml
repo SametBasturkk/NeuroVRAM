@@ -38,6 +38,10 @@ jobs:
           python scripts/benchmark_game.py "$pak" benchmark-bc1 --ue-version 4.21 --max-size 64 --workers 4 --profiles maximum --allow-cooked-bc1 --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
           python scripts/benchmark_game.py "$pak" benchmark-bc1-only --ue-version 4.21 --max-size 8192 --workers 4 --profiles maximum --allow-cooked-bc1 --allow-no-changes --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
           python scripts/test_cooked_bc1.py "$pak" --repak "$PWD/dist/NeuroVRAM/bin/repak" --output benchmark-bc1-fixture.json
+      - name: Adaptive full-game profiles
+        run: |
+          pak=$(find game-download/original -iname 'WhatNeverWas-LinuxNoEditor.pak' -print -quit)
+          python scripts/benchmark_game.py "$pak" benchmark-adaptive --ue-version 4.21 --max-size 64 --workers 4 --profiles quality balanced extreme maximum --allow-cooked-bc1 --adaptive --repak "$PWD/dist/NeuroVRAM/bin/repak" --asset-regex '^WhatNeverWas/Content/'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,4 +54,5 @@ jobs:
             benchmark-bc1/*.json
             benchmark-bc1-only/*.json
             benchmark-bc1-fixture.json
+            benchmark-adaptive/*.json
           if-no-files-found: warn

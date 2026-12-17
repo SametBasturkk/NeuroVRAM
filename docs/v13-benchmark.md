@@ -54,3 +54,31 @@ SSIM 0.9367169, PSNR 35.497015 dB, and 9,793,507-byte verified overlay.
 The original hash was unchanged. Timing 223.238 s was measured concurrently
 with the final candidate run, so it is not a clean timing comparison.
 [Replay JSON](v13-initial-replay.json).
+
+## Final v0.13 coverage benchmark
+The full final revision was rerun; all 1,074 cooked groups attempted and 289
+texture assets measured. 86 verified changes save 31,757,728 bytes
+(30.2865 MiB, 25.233053% of measured payload), a 15.128% relative increase
+over v0.12's saved bytes and a 40.984% increase in changed texture count.
+Mean changed SSIM 0.9386969 / PSNR 35.666776 dB. Original hash unchanged;
+overlay verified (10,641,602 bytes). Cold 242.855 s, sampled process-tree
+RSS 227,389,440 bytes. Cold timing overlaps the independently replayed
+initial run and should not be interpreted as a clean speed regression.
+The cache had an older revision's entries but zero hits because the new
+code invalidated them. [Final cold JSON](v13-final-cold.json).
+
+The 203 unchanged measured textures contain 17.13 MiB BC3, 15.15 MiB BC1,
+21.00 MiB BC5 and 26.46 MiB BGRA8. The strict raw/channel-retarget tests
+pass on controlled fixtures, but no additional real-game retarget was
+accepted by the final quality gates. Only one format retarget (the prior
+hybrid) contributed in this particular game. Most added gains are from
+same-format adaptive resolution (19 additional coverage resamples, six
+coverage mip reductions). 783 non-texture/unsupported exports and two
+multiple-export assets were skipped. No claim of physical VRAM or FPS.
+
+Local unit/integration suite: 117 total, 114 passed, three skipped
+(display, external cooked and external IoStore fixture). Real fixture
+scripts were executed separately. Tk smoke test isolated in subprocess
+after GitHub CI exposed a Tcl finalizer threading crash.
+
+Final warm: 28.144 seconds, 1074 disk hits, 0 misses, 0 errors, sampled RSS 135962624 bytes; identical savings, metrics and verified overlay size. [Final warm JSON](v13-final-warm.json).

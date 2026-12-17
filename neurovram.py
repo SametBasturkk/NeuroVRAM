@@ -40,17 +40,54 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
             'before_bytes':original.payload_bytes,'after_bytes':original.payload_bytes,'saved_bytes':0}
     classified=semantic_kind(name,original.fmt) if adaptive else None
     if original.fmt in RAW and (not adaptive or (not classified and not COLOR_NAME.search(pathlib.PurePosixPath(name).stem)) or CRITICAL_MAP.search(name)):
+        if adaptive and advanced and profile=='maximum' and allow_bc1:
+            from coverage_opt import exact_raw
+            exact=exact_raw(original,name,result['after_bytes'])
+            method='coverage-raw-exact'
+            if exact is None:
+                exact=exact_raw(original,name,result['after_bytes'],bounded=True)
+                method='coverage-raw-bounded'
+            if exact:
+                candidate,score=exact;parsed=parse(candidate)
+                return candidate,dict(result,after_bytes=parsed.payload_bytes,saved_bytes=original.payload_bytes-parsed.payload_bytes,
+                    output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
+                    method=method,metrics=score,mip_drop=0)
         return data,dict(result,reason='raw texture not explicitly confirmed as adaptive color')
     protected=original.fmt not in COLOR or (adaptive and CRITICAL_MAP.search(name)) or NON_COLOR.search(name) or NON_COLOR_BASENAME.search(pathlib.PurePosixPath(name).stem)
     semantic=classified if protected or original.fmt in RAW else None
+    broaden=advanced and adaptive and profile=='maximum' and original.alpha_mode not in {2,4}
+    explicit_color=bool(COLOR_NAME.search(pathlib.PurePosixPath(name).stem))
+    coverage_only=broaden and not explicit_color and not classified
+    def exact_candidate(current):
+        if not broaden or not allow_bc1:return None
+        from coverage_opt import exact_bc1
+        return exact_bc1(original,name,current)
     if (protected and not semantic) or original.alpha_mode in {2,4}:
+        if broaden:
+            from coverage_opt import candidates, policy
+            if not policy(name,original.fmt):return data,dict(result,reason='protected format, alpha semantics or filename')
+            best=data
+            exact=exact_candidate(result['after_bytes'])
+            if exact:
+                best,score=exact;parsed=parse(best)
+                result.update(after_bytes=parsed.payload_bytes,saved_bytes=original.payload_bytes-parsed.payload_bytes,
+                    output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
+                    method='coverage-bc1-exact',metrics=score,mip_drop=0)
+            for candidate,score,method,drop in candidates(original,decode(original),name,max_size,profile,result['after_bytes'],max_drop=max_drop):
+                parsed=parse(candidate)
+                if parsed.payload_bytes<result['after_bytes']:
+                    best=candidate
+                    result.update(after_bytes=parsed.payload_bytes,saved_bytes=original.payload_bytes-parsed.payload_bytes,
+                        output_format=NAMES[parsed.fmt],output_width=parsed.width,output_height=parsed.height,
+                        method=method,metrics=score,mip_drop=drop)
+            if best!=data:return best,result
         return data,dict(result,reason='protected format, alpha semantics or filename')
     min_ssim,min_psnr=PROFILES[profile]
     drops=[]
     for drop in range(1,len(original.levels)):
         if max(original.dimensions(drop-1))<=max_size or (max_drop is not None and drop>max_drop):break
         drops.append(drop)
-    can_convert=allow_bc1 and not semantic and original.fmt in ({74,75,77,78,98,99}|(RAW if adaptive else set()))
+    can_convert=allow_bc1 and not coverage_only and not semantic and original.fmt in ({74,75,77,78,98,99}|(RAW if adaptive else set()))
     channel_convert=adaptive and allow_bc1 and semantic and (original.fmt in {28,87,83} or (advanced and semantic=='scalar' and original.fmt in {77,98}))
     if not drops and not can_convert and not channel_convert and not advanced:return data,dict(result,reason='already within target or no removable mips')
     reference=decode(original)
@@ -166,6 +203,12 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
         for candidate,score,method,drop in candidates(original,reference,max_size=max_size,profile=profile,
                 allow_bc1=allow_bc1,semantic=semantic,color=color,measure=assess,accept=accept,current_bytes=result['after_bytes']):
             record(candidate,score,method,drop)
+    exact=exact_candidate(result['after_bytes'])
+    if exact:record(exact[0],exact[1],'coverage-bc1-exact',0)
+    if best==data and broaden:
+        from coverage_opt import candidates
+        for candidate,score,method,drop in candidates(original,reference,name,max_size,profile,result['after_bytes'],max_drop=max_drop):
+            record(candidate,score,method,drop)
     if best==data:result['reason']='no candidate passed quality gates'
     return best,result
 
@@ -187,11 +230,15 @@ def cache_stats():
 
 def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
     global _CACHE_BYTES,_CACHE_HITS,_CACHE_MISSES
+    from multi_dds import is_multi, choose_multi
+    if is_multi(data):
+        return choose_multi(data,name,max_size,profile,adaptive=adaptive,advanced=advanced,max_drop=max_drop)
     stem=pathlib.PurePosixPath(name).stem
     policy=(bool(NON_COLOR.search(name)),bool(NON_COLOR_BASENAME.search(stem)),
             bool(CRITICAL_MAP.search(name)),bool(COLOR_NAME.search(stem)),
             bool(NORMAL_MAP.search(stem)),bool(SCALAR_MAP.search(stem)))
-    key=(hashlib.sha256(data).digest(),policy,max_size,profile,allow_bc1,max_drop,adaptive,advanced)
+    from coverage_opt import policy as coverage_policy
+    key=(hashlib.sha256(data).digest(),policy,coverage_policy(name,parse(data,view=True).fmt) if advanced and adaptive and profile=='maximum' else None,max_size,profile,allow_bc1,max_drop,adaptive,advanced)
     with _CACHE_LOCK:
         hit=_CACHE.get(key)
         if hit is not None:

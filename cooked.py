@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from dds import parse, RAW
+from multi_dds import parse_resource, Resource
 from neurovram import choose, NON_COLOR, NON_COLOR_BASENAME, semantic_kind
 from quality import decode, alpha_kind
 from pak import LIMIT,digest
@@ -41,7 +42,10 @@ class CookedTools:
                 cwd=self.script.parent,stdout=log,stderr=subprocess.STDOUT,timeout=self.timeout)
             if result.returncode:
                 log.seek(0,os.SEEK_END);size=log.tell();log.seek(max(0,size-2000))
-                raise ValueError(f'UE4-DDS-Tools {mode} failed: '+log.read().decode(errors='replace').strip())
+                message=log.read().decode(errors='replace').strip()
+                if 'Virtual Textures are not supported' in message or 'bIsVirtual should be false' in message:
+                    raise ValueError('virtual texture tile/page-table layout unsupported; preserved')
+                raise ValueError(f'UE4-DDS-Tools {mode} failed: '+message)
 
     def export(self,asset,output):
         self.run(asset,'export',output)
@@ -78,14 +82,23 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
         if len(exported)!=1 or exported[0].name!='texture.dds':
             return None,{'file':name,'reason':'multiple texture exports unsupported'}
         raw=exported[0].read_bytes()
-        previous=parse(raw)
+        previous=parse_resource(raw)
         # Only explicitly named color maps, and every source mip must be opaque.
         bc1_gate='disabled'
-        if allow_cooked_bc1:
+        if allow_cooked_bc1 and not isinstance(previous,Resource):
             if adaptive and (previous.fmt in {28,87,83} or (advanced and previous.fmt in {77,98} and semantic_kind(name,previous.fmt)=='scalar')) and semantic_kind(name,previous.fmt) and previous.alpha_mode not in {2,4}:
                 bc1_gate='eligible'
             elif previous.fmt not in ({77,78,98,99}|(RAW if adaptive else set())):
                 bc1_gate='not_bc3_or_bc7'
+            elif advanced and adaptive and profile=='maximum' and previous.fmt in RAW and previous.alpha_mode not in {2,4} and not re.search(r'diffuse|albedo|base[_ -]?colou?r|colou?r|(?:^|_)d$',Path(name).stem,re.I):
+                from coverage_opt import policy
+                bc1_gate='eligible' if policy(name,previous.fmt) else 'protected_or_unconfirmed_color'
+            elif advanced and adaptive and profile=='maximum' and previous.fmt in {77,78} and previous.alpha_mode not in {2,4} and (NON_COLOR.search(name) or NON_COLOR_BASENAME.search(Path(name).stem) or not re.search(r'diffuse|albedo|base[_ -]?colou?r|colou?r|(?:^|_)d$',Path(name).stem,re.I)):
+                from coverage_opt import policy
+                if policy(name,previous.fmt) and all(alpha_kind(decode(previous,i)) in {'opaque','binary'} for i in range(len(previous.levels))):
+                    bc1_gate='eligible'
+                else:
+                    bc1_gate='protected_or_unconfirmed_color'
             elif (previous.alpha_mode in {2,4} or NON_COLOR.search(name)
                   or NON_COLOR_BASENAME.search(Path(name).stem)
                   or re.search(r'(?:^|/)(?:widgets|hud|ui)(?:/|$)',name,re.I)
@@ -104,7 +117,7 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
         candidate=edit/'texture.uasset'
         while True:
             new,row=choose(raw,name,max_size,profile,eligible,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
-            updated=parse(new)
+            updated=parse_resource(new)
             converted=previous.fmt!=updated.fmt
             row.update(file=name,asset_type='legacy-cooked',format_preserved=not converted,
                        sidecar_fallbacks=fallbacks,bc1_eligible=bc1_gate=='eligible',bc1_gate=bc1_gate)
@@ -130,7 +143,7 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 if actual!=expected:
                     if expected-actual=={'texture.ubulk'} and not actual-expected:
                         fallbacks+=1
-                        if row['method'] in {'constant-exact','adaptive-resample','hybrid-resample'}:
+                        if row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample'}:
                             advanced=False;max_drop=None
                             shutil.rmtree(edit);edit.mkdir();check();continue
                         max_drop=row['mip_drop']-1
@@ -144,13 +157,13 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 tools.export(candidate,verify);check()
                 verified=list(verify.glob('*.dds'))
                 if len(verified)!=1 or verified[0].name!='texture.dds':raise ValueError('round-trip DDS export missing or ambiguous')
-                decoded=parse(verified[0].read_bytes())
-                if (decoded.fmt,decoded.width,decoded.height,decoded.levels)!=(updated.fmt,updated.width,updated.height,updated.levels):
+                decoded=parse_resource(verified[0].read_bytes())
+                if (decoded.fmt,decoded.width,decoded.height,getattr(decoded,'layout',None),decoded.levels)!=(updated.fmt,updated.width,updated.height,getattr(updated,'layout',None),updated.levels):
                     raise ValueError('round-trip DDS payload mismatch')
                 break
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 if isinstance(exc,InterruptedError):raise
-                if advanced and row['method'] in {'constant-exact','adaptive-resample','hybrid-resample'}:
+                if advanced and row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample'}:
                     advanced=False;max_drop=None
                     for directory in (edit,verify):
                         shutil.rmtree(directory);directory.mkdir()

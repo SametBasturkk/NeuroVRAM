@@ -1,4 +1,4 @@
-# NeuroVRAM 0.12 — BC-250 offline texture optimizer
+# NeuroVRAM 0.13 — BC-250 offline texture optimizer
 
 Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 
@@ -27,9 +27,9 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.12.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.13.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.12.0-1-x86_64.pkg.tar.zst`.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.13.0-1-x86_64.pkg.tar.zst`.
 Only a successful workflow run means a compiled package is available. Native AVX2 library was compiled and the v0.12 local package uses the unchanged, previously compiled Rust tools; the Linux archive was verified; native CachyOS installation remains unverified.
 
 A relocatable developer bundle is also available via
@@ -524,3 +524,32 @@ unencrypted/unsigned single-partition containers, filename semantics and
 quality gates remain mandatory. No full UE5 game launch or physical BC-250
 VRAM/FPS test. No HDR or runtime integration.
 See [v0.12 report](docs/v12-benchmark.md).
+
+## v0.13: Maximum texture coverage
+
+Select Maximum, Adaptive, Advanced and (optionally) cooked BCn conversion.
+The extra coverage pass applies only to Maximum with both adaptive and
+advanced enabled. Previous quality/balanced/extreme behavior remains unchanged.
+The new pass tries additional intermediate resolutions, same-format packed
+material maps, and unnamed textures, with channel-specific error gates,
+exact alpha, and exact discrete binary mask channels. Authored mips are
+independently checked. Highly sensitive resources such as UI, opacity, height,
+lightmaps and emissive maps remain protected by the coverage pass.
+For opt-in conversion, opaque BC3 can be retargeted to BC1 when each decoded
+RGB value differs by at most one 8-bit LSB and alpha is identical in every
+mip. Unconfirmed raw RGBA/BGRA maps may use BC1/BC3 only under the same
+near-exact gate. Other conversion policies are unchanged.
+See [v0.13 benchmark](docs/v13-benchmark.md). No HDR, Vulkan or runtime injection.
+
+Maximum also supports exact common mip removal on DX10 2D arrays and
+complete legacy/DX10 cubemaps (including cube arrays), with every face
+checked independently. No face reordering, resampling or format change is
+allowed. Cooked output still requires serializer validation and DDS
+round-trip with matching slice layout. This is validated with synthetic
+multi-surface DDS and the vendored DDS reader, not with a shipping UE5
+array/cube asset. Virtual texture tile/page-table resources are explicitly
+rejected and unchanged; no virtual texture rewriting is claimed.
+Constant or varying alpha can participate in same-format coverage candidates
+only when every reconstructed alpha sample matches exactly. Unconfirmed raw
+maps get a second conservative BCn candidate only if every mip meets RGB
+max error 8/255, channel PSNR >=40 dB, SSIM >=0.98 and exact alpha.

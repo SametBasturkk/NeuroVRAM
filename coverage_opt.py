@@ -1,0 +1,236 @@
+"""v0.13 Maximum-coverage candidates. Same-format only; no inferred channel loss.
+Existing advanced candidates keep precedence. Every retained mip is compared
+to its corresponding authored mip, and every discarded mip to the new top.
+"""
+import math
+import re
+import numpy as np
+from PIL import Image
+from dds import RAW, SRGB, BLOCK, size, parse
+from quality import decode, measure, semantic_measure, alpha_kind, encode_bc1
+from advanced import encode, resize_opaque
+from cpu import encode_bcn
+from io import BytesIO
+
+# These resources may carry non-texture-data semantics; never broaden them.
+_FORBIDDEN = re.compile(r'opacity|transparen|transp$|alpha|height|displacement|bump|glow|emiss|lut|font|logo|reflection|refl|lightmap|shadowmap|subsurface|depth|builtdata|controller|godray|magic|(?:^|/)(?:widgets|hud|ui)(?:/|$)',re.I)
+_PACKED = re.compile(r'mask|(?:^|_)(?:orm|rma|mra|arm|m|ao)$|rough|metal|occlusion|specular|specu?$|gloss',re.I)
+_NORMAL = re.compile(r'normal|norms?$|nrm$|(?:^|_)n$',re.I)
+_ENCODABLE = RAW|{71,72,74,75,77,78,80,83}
+
+def policy(name, fmt):
+    from pathlib import PurePosixPath
+    stem=PurePosixPath(name).stem
+    if _FORBIDDEN.search(name):return None
+    if fmt not in _ENCODABLE and fmt not in {98,99}:return None
+    if _NORMAL.search(stem):return 'normal' if fmt==83 else 'packed'
+    if _PACKED.search(stem) or fmt in {80,83}:return 'packed'
+    return 'generic'
+
+def _strict(reference,candidate,kind,profile):
+    """All channels retained, exact alpha, no changes to binary material masks.
+    Unknown/packed maps also get per-channel PSNR and outlier gates.
+    """
+    if candidate.size!=reference.size:
+        candidate=candidate.resize(reference.size,Image.Resampling.BILINEAR)
+    if kind=='normal':
+        score=semantic_measure(reference,candidate,'normal',profile)
+        if score is None:return None
+    elif kind=='packed':
+        score=semantic_measure(reference,candidate,'scalar',profile)
+        if score is None:return None
+    else:
+        score=measure(reference,candidate,min_psnr=27.,exact_alpha=True)
+        if score is None or score['ssim']<.85:return None
+    # Guard individual channels, and enforce binary packed-channel equality
+    # rather than treating discrete masks as continuous color.
+    w,h=reference.size
+    binary=[lo in (0,255) and hi in (0,255) for lo,hi in reference.getextrema()[:3]]
+    count=np.zeros(3,np.int64);squared=np.zeros(3,np.float64)
+    for y in range(0,h,128):
+        box=(0,y,w,min(h,y+128))
+        a=np.asarray(reference.crop(box),dtype=np.int32)[:,:,:3]
+        b=np.asarray(candidate.crop(box),dtype=np.int32)[:,:,:3]
+        delta=a-b
+        squared+=np.square(delta).sum(axis=(0,1),dtype=np.int64)
+        if kind=='packed':
+            for k in range(3):
+                if binary[k] and np.any((a[:,:,k]!=0)&(a[:,:,k]!=255)):binary[k]=False
+                if np.any(delta[:,:,k]):count[k]+=1
+    if kind=='packed' and any(x and y for x,y in zip(binary,count)):return None
+    psnr=[99. if e==0 else 10*math.log10(65025*w*h/e) for e in squared]
+    if min(psnr)<27.:return None
+    score['min_channel_psnr_db']=min(psnr)
+    return score
+
+def _encode(image,fmt):
+    if fmt in {71,72}:return encode_bc1(image,binary=True)
+    if fmt in {74,75}:
+        buf=BytesIO();image.save(buf,format='DDS',pixel_format='DXT3')
+        return parse(buf.getvalue()).levels[0]
+    return encode(image,fmt)
+
+def candidates(original, reference, name, max_size, profile, current_bytes, max_drop=None):
+    """Try a bounded series, with closest-to-target candidates first.
+    Preserve non-opaque alpha exactly, including every authored mip.
+    """
+    kind=policy(name,original.fmt)
+    if profile!='maximum' or kind is None or original.alpha_mode in {2,4}:return
+    if max(reference.size)<=max_size:return
+    fmt=original.fmt
+    # Existing mips, including authored mips for previously protected maps.
+    top_cache={0:reference}
+    def src(i):
+        if i not in top_cache:top_cache[i]=decode(original,i)
+        return top_cache[i]
+    def check_top(candidate,i):
+        score=_strict(reference,candidate,kind,profile)
+        if score is None:return None
+        for skipped in range(1,i):
+            if _strict(src(skipped),candidate,kind,profile) is None:return None
+        return score
+    # Avoid holding decoded full mip chains: cache only the top and a skipped
+    # mip if necessary; the total chain is bounded by one third of mip zero.
+    drops=[i for i in range(1,len(original.levels)) if max(original.dimensions(i-1))>max_size and (max_drop is None or i<=max_drop)]
+    for i in reversed(drops):
+        cost=sum(map(len,original.levels[i:]))
+        if cost>=current_bytes:continue
+        score=check_top(src(i),i)
+        if score is not None:
+            yield original.build(drop=i),score,'coverage-mip',i
+            current_bytes=cost
+            break
+    if max_drop is not None or fmt not in _ENCODABLE:return
+    # Ratios close to 1.0 recover detailed images that fail coarse 0.625/0.75.
+    # For one-mip textures allow half size without assuming a generated mip.
+    # Cap total work, prioritize top-level modest reduction on fine detail.
+    choices=[]
+    for i in range(min(len(original.levels),3)):
+        w,h=original.dimensions(i)
+        if max(w,h)<=max_size:break
+        ratios=(.5,.625,.75,.875,.9375,.96875) if i==0 else (.75,.875)
+        for ratio in ratios:
+            x,y=max(4,round(w*ratio)),max(4,round(h*ratio))
+            if x>w or y>h or (x,y)==(w,h):continue
+            count=min(len(original.levels)-i,max(x,y).bit_length())
+            cost=sum(size(max(1,x>>m),max(1,y>>m),fmt) for m in range(count))
+            if cost<current_bytes:choices.append((cost,i,x,y,count))
+    # More than one choice can pass, choose the cheapest; retain old best.
+    for cost,i,x,y,count in sorted(set(choices)):
+        if cost>=current_bytes:continue
+        payloads=[];top_score=None
+        try:
+            for m in range(count):
+                reference_mip=src(i+m);dim=(max(1,x>>m),max(1,y>>m))
+                # Nonopaque textures may only pass if decoded alpha is exact.
+                # Do not use nonlinear color resampling for packed maps.
+                alpha=reference_mip.getchannel('A')
+                if alpha.getextrema()==(255,255):
+                    im=resize_opaque(reference_mip,dim,fmt in SRGB and kind=='generic')
+                else:
+                    # Independent RGB/A filtering preserves hidden RGB rather
+                    # than premultiplying it. Acceptance still requires exact
+                    # reconstructed alpha, so coverage-changing edits fail.
+                    if fmt in {80,83}:break
+                    rgb=reference_mip.copy();rgb.putalpha(255)
+                    im=resize_opaque(rgb,dim,fmt in SRGB and kind=='generic')
+                    im.putalpha(alpha.resize(dim,Image.Resampling.NEAREST if alpha_kind(reference_mip)=='binary' else Image.Resampling.BILINEAR))
+                    if fmt in {71,72} and alpha_kind(im)=='continuous':break
+                payload=_encode(im,fmt)
+                def evaluate(p):
+                    restored=decode(parse(original.build(fmt=fmt,levels=[p],dimensions=dim)))
+                    local=_strict(reference_mip,restored,kind,profile)
+                    top=check_top(restored,i) if m==0 and local is not None else None
+                    return local is not None and (m!=0 or top is not None),top
+                ok,top=evaluate(payload)
+                if not ok:
+                    alternate=encode_bcn(im,fmt,binary=True)
+                    if alternate is not None:
+                        ok,top=evaluate(alternate)
+                        if ok:payload=alternate
+                if not ok:break
+                if m==0:top_score=top
+                payloads.append(payload)
+            if len(payloads)!=count:continue
+            # A truncated authored tail may differ from the last retained mip.
+            last=decode(parse(original.build(fmt=fmt,levels=[payloads[-1]],dimensions=(max(1,x>>(count-1)),max(1,y>>(count-1))))))
+            if any(_strict(src(j),last,kind,profile) is None for j in range(i+count,len(original.levels))):continue
+            yield original.build(fmt=fmt,levels=payloads,dimensions=(x,y)),top_score,'coverage-resample',i
+            return
+        except (ValueError,OSError,NotImplementedError):continue
+
+def exact_bc1(original, name, current_bytes):
+    """BC3 four-color blocks can become BC1 without perceptual channel loss
+    when *all* alpha is opaque or binary. Require decoded RGB equality (one LSB
+    tolerance for BC decoder rounding), retain every authored mip.
+    """
+    if original.fmt not in {77,78} or original.alpha_mode in {2,4} or not policy(name,original.fmt):return None
+    target=72 if original.fmt==78 else 71
+    if sum(size(*original.dimensions(i),target) for i in range(len(original.levels)))>=current_bytes:return None
+    from quality import bc3_color_blocks
+    payloads=[];top=None
+    for i in range(len(original.levels)):
+        reference=decode(original,i)
+        kind=alpha_kind(reference)
+        if kind=='continuous':return None
+        payload=bc3_color_blocks(original.levels[i]) if kind=='opaque' else encode_bc1(reference,binary=True,bc3_payload=original.levels[i])
+        restored=decode(parse(original.build(i,target,[payload])))
+        w,h=reference.size
+        for y in range(0,h,128):
+            box=(0,y,w,min(h,y+128))
+            a=np.asarray(reference.crop(box),dtype=np.int16)
+            b=np.asarray(restored.crop(box),dtype=np.int16)
+            if np.abs(a-b).max()>1 or np.any(a[:,:,3]!=b[:,:,3]):return None
+        if i==0:top=measure(reference,restored,exact_alpha=True)
+        payloads.append(payload)
+    return original.build(fmt=target,levels=payloads),top
+
+
+def exact_raw(original,name,current_bytes,*,bounded=False):
+    """Try raw RGBA/BGRA -> BC with no inferred channels and all-mip
+    alpha equality. Only 1 RGB LSB allowed; explicitly protected resources
+    remain untouched even when compression would be possible.
+    """
+    if original.fmt not in RAW or original.alpha_mode in {2,4} or not policy(name,original.fmt):return None
+    from quality import alpha_kind,encode_bc1,encode_bc3
+    targets=(72,78) if original.fmt in SRGB else (71,77)
+    for target in targets:
+        if sum(size(*original.dimensions(i),target) for i in range(len(original.levels)))>=current_bytes:continue
+        payloads=[];top=None
+        for i in range(len(original.levels)):
+            ref=decode(original,i)
+            if target in {71,72} and alpha_kind(ref)=='continuous':break
+            def verify(payload):
+                restored=decode(parse(original.build(i,target,[payload])))
+                w,h=ref.size
+                sums=np.zeros(3,np.int64);binary=[True]*3;changed=[False]*3
+                for y in range(0,h,128):
+                    box=(0,y,w,min(h,y+128))
+                    a=np.asarray(ref.crop(box),dtype=np.int16);b=np.asarray(restored.crop(box),dtype=np.int16)
+                    if np.abs(a-b).max()>(8 if bounded else 1) or np.any(a[:,:,3]!=b[:,:,3]):return None
+                    if bounded:
+                        delta=a[:,:,:3].astype(np.int32)-b[:,:,:3]
+                        sums+=np.square(delta).sum(axis=(0,1),dtype=np.int64)
+                        for k in range(3):
+                            binary[k]=binary[k] and not np.any((a[:,:,k]!=0)&(a[:,:,k]!=255))
+                            changed[k]=changed[k] or bool(np.any(delta[:,:,k]))
+                if bounded:
+                    score=measure(ref,restored,exact_alpha=True,min_psnr=40.)
+                    if score is None or score['ssim']<.98 or score['psnr_db']<40.:return None
+                    kind=policy(name,original.fmt)
+                    if kind in {'packed','normal'} and _strict(ref,restored,kind,'quality') is None:return None
+                    if np.any(sums/(w*h)>65025*1e-4):return None
+                    if kind=='packed' and any(a and b for a,b in zip(binary,changed)):return None
+                return restored
+            payload=encode_bc1(ref,binary=True) if target in {71,72} else encode_bc3(ref)
+            restored=verify(payload)
+            if restored is None:
+                payload=encode_bcn(ref,target,binary=True)
+                if payload is None:break
+                restored=verify(payload)
+                if restored is None:break
+            if i==0:top=measure(ref,restored,exact_alpha=True)
+            payloads.append(payload)
+        if len(payloads)==len(original.levels):
+            return original.build(fmt=target,levels=payloads),top
+    return None

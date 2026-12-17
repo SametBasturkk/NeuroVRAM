@@ -56,8 +56,15 @@ def summarize(report, elapsed):
     before = sum(r['before_bytes'] for r in rows)
     after = sum(r['after_bytes'] for r in rows)
     changed = report['changed']
+    unchanged = report['unchanged']
+    skipped = report['skipped']
+    remaining = Counter()
+    for row in unchanged:remaining[row['format']]+=row['before_bytes']
     return {
         'entries': report['entries'], 'cooked_attempted': report['cooked_attempted'],
+        'unchanged_reason_counts':dict(Counter(r.get('reason','unknown') for r in unchanged)),
+        'skipped_reason_counts':dict(Counter(r.get('reason','unknown').split('\n')[0] for r in skipped)),
+        'unchanged_payload_by_format':dict(remaining),
         'textures_measured': len(rows), 'textures_changed': len(changed), 'method_counts':dict(Counter(r.get('method','unknown') for r in changed)),
         'bc1_gate_counts': dict(Counter(r.get('bc1_gate','not_applicable') for r in rows)),
         'semantic_mip_count':sum(r.get('method')=='semantic-mip' for r in changed),

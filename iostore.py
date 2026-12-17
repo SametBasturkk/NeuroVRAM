@@ -15,7 +15,7 @@ import sys
 import tempfile
 import threading
 from cooked import process_asset,COMPANIONS,CookedTools
-from dds import parse
+from multi_dds import parse_resource
 from pak import safe_entry,fingerprint,digest,LIMIT,worker_count,bounded_map
 from ue5 import probe_utoc
 
@@ -126,11 +126,11 @@ def dds_signature(asset,tools,work):
         tools.export(asset,stage)
         files=list(stage.glob('*.dds'))
         if len(files)!=1 or files[0].stem!=asset.stem:raise ValueError('patch DDS export missing or ambiguous')
-        d=parse(files[0].read_bytes())
+        d=parse_resource(files[0].read_bytes())
         import hashlib
     h=hashlib.sha256()
     for level in d.levels:h.update(level)
-    return d.width,d.height,d.fmt,h.hexdigest()
+    return d.width,d.height,d.fmt,getattr(d,'layout',None),h.hexdigest()
 
 def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_filter,
                      profile='balanced',max_size=2048,progress=None,cancel=None,workers=0,adaptive=False,advanced=False,allow_cooked_bc1=False):

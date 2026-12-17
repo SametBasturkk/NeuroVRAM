@@ -177,3 +177,18 @@ checks, exact serializer/archive round trip and original integrity checks.
 - [ ] End-to-end zero-copy (external serializers still copy); true physical
   VRAM and FPS measurements on AMD BC-250; native CachyOS install/uninstall.
 - [ ] Quality improvement with stronger BC endpoint optimization; not HDR.
+
+## v0.13 coverage follow-up
+- [x] Additional same-format fine resolution steps, channel and binary-mask gates.
+- [x] Exact/one-LSB all-mip BC3 and raw retarget policy for unconfirmed maps (opt-in Maximum).
+- [x] Per-reason coverage and residual payload reporting.
+- [ ] Real game launch/VRAM comparison on BC-250.
+- [ ] Safely support multi-export cooked assets (e.g. built-data), real cooked array/cube
+      surfaces and virtual textures; do not rewrite them without independent validation.
+- [ ] Improve difficult normal-map encoders/resampling without loosening angular gates.
+
+- [x] Strict 2D-array/cube DDS and exact common mip reduction, per-face gate.
+- [x] Detect unsupported virtual-texture serializer layout; preserve source.
+- [x] Verify array/cube payload order through independent vendored DDS reader.
+- [ ] Real cooked UE array/cube fixture and virtual texture tile/page-table
+      optimizer (no unsafe write enabled for unrecognized virtual data).

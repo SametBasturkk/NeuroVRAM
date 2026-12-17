@@ -82,7 +82,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.10  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.11  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -278,6 +278,8 @@ class App(tk.Tk):
                     self._append('IoStore için deneysel retoc ayarlarını etkinleştirin veya hata kayıtlarını kontrol edin.','error')
                 elif r['cooked_in_pak'] and not self.ue_version.get():
                     self._append('Cooked texture için Unreal araç ayarlarını etkinleştirin.','error')
+                cache=r.get('disk_cache',{})
+                if cache:self._append(f"Disk cache: {cache.get('disk_hits',0)} hit / {cache.get('disk_misses',0)} miss / {cache.get('disk_errors',0)} error")
                 if r['output']:self._append('Rapor: '+str(Path(r['output'])/'report.json'))
             elif typ=='error':
                 self._busy(False);self.status.set('İşlem başarısız');self.detail.configure(text=e['message']);self._append(e['message'],'error')

@@ -121,12 +121,21 @@ def memory_available():
     except (OSError,StopIteration,IndexError):pass
     return available
 
+def is_bc250():
+    if os.environ.get('NEUROVRAM_BC250')=='1':return True
+    for dev in Path('/sys/class/drm').glob('card*/device'):
+        try:
+            if (dev/'vendor').read_text().strip()=='0x1002' and (dev/'device').read_text().strip()=='0x13fe':return True
+        except OSError:pass
+    return False
+
 def worker_count(requested=0):
     """Respect both requested maximum and current CPU/RAM budget."""
     if not isinstance(requested,int) or not 0<=requested<=8:
         raise ValueError('workers must be 0 (auto) or 1–8')
     cpu=len(os.sched_getaffinity(0)) if hasattr(os,'sched_getaffinity') else (os.cpu_count() or 1)
-    memory=max(1,(memory_available()-512*1024**2)//(1536*1024**2))
+    reserve=(2048 if is_bc250() else 512)*1024**2
+    memory=max(1,(memory_available()-reserve)//(1536*1024**2))
     return min(requested or 4,cpu,memory)
 
 def bounded_map(fn,jobs,workers,stop):
@@ -160,6 +169,8 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
         raise ValueError('expected a regular .pak file')
     source=source.resolve()
+    from diskcache import forbid_source
+    forbid_source(source.parent)
     # Signed or potentially paired cooked package sets are not safe patch targets.
     if any(source.with_suffix(ext).exists() for ext in ('.sig','.utoc','.ucas')):
         raise ValueError('signed or IoStore-associated PAK is unsupported')

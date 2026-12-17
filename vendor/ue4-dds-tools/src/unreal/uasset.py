@@ -60,6 +60,7 @@ class Uasset:
         self.context_valid = False
         self.is_ucas = False
         self.has_end_tag = True
+        self.neurovram_legacy_padding = b""
         ar = ArchiveRead(open(uasset_file, "rb"), context=self.get_ar_context())
         self.serialize(ar)
         ar.close()
@@ -147,6 +148,20 @@ class Uasset:
             if ar.version >= "5.2":
                 self.data_resources = self.header.serialize_data_resources(ar, self.data_resources)
 
+        # Retoc reconstructs a legacy header and may zero-pad it to the
+        # original cooked header size to preserve serialized bulk offsets.
+        # Restrict this to unofficial split UE5 legacy packages, preserve
+        # exact bytes, and still reject nonzero/unknown trailing metadata.
+        if not ar.is_ucas and ar.version >= "5.0" and self.has_uexp() and not self.header.is_official():
+            if ar.is_reading:
+                gap = self.get_size() - ar.tell()
+                if 0 < gap <= 65536:
+                    padding = ar.read(gap)
+                    if any(padding):
+                        raise RuntimeError("Nonzero reconstructed legacy header padding")
+                    self.neurovram_legacy_padding = padding
+            elif self.neurovram_legacy_padding:
+                ar.write(self.neurovram_legacy_padding)
         if ar.is_reading:
             ar.check(ar.tell(), self.get_size())
             if self.is_ucas:

@@ -176,14 +176,18 @@ def measure(reference,candidate,*,min_psnr=None,exact_alpha=False):
     squared=0.0; total=0; ssim_sum=0.0; windows=0; alpha=0
     for y in range(0,h,128):
         box=(0,y,w,min(y+128,h))
-        a=np.asarray(reference.crop(box),dtype=np.float32)
-        b=np.asarray(candidate.crop(box),dtype=np.float32)
-        alpha=max(alpha,int(np.abs(a[:,:,3]-b[:,:,3]).max()))
+        from cpu import pixel_error
+        ar=np.asarray(reference.crop(box),dtype=np.uint8)
+        br=np.asarray(candidate.crop(box),dtype=np.uint8)
+        error=pixel_error(ar,br)
+        if error is None:
+            delta=ar.astype(np.int32)-br.astype(np.int32)
+            error=(int(np.square(delta[:,:,:3]).sum(dtype=np.int64)),int(np.abs(delta[:,:,3]).max()))
+        squared+=error[0];alpha=max(alpha,error[1])
         if exact_alpha and alpha:return None
-        a=a[:,:,:3];b=b[:,:,:3]
-        squared+=float(np.square(a-b).sum(dtype=np.float64))
-        total+=a.size
         if max_squared is not None and squared>max_squared*(1+1e-12):return None
+        a=ar[:,:,:3].astype(np.float32);b=br[:,:,:3].astype(np.float32)
+        total+=a.size
         ph=(-a.shape[0])%8;pw=(-w)%8
         def blocks(x):
             x=np.pad(x,((0,ph),(0,pw),(0,0)),mode='edge')

@@ -4,6 +4,8 @@ Requires trusted retoc and UE4-DDS-Tools, exact engine version and asset filter.
 Does not install patches, decrypt or alter original files.
 """
 import argparse
+import ctypes
+import errno
 import json
 import os
 from pathlib import Path
@@ -43,13 +45,13 @@ def chunk_rows(blob):
 class Retoc:
     def __init__(self,executable=None,timeout=1200):
         from toolchain import resolve_binary
-        self.executable=resolve_binary('retoc',executable);self.timeout=timeout
+        self.executable=resolve_binary('retoc',executable);self.timeout=timeout;self.workers=1
     def run(self,*args,cwd=None):
         # Worker-thread safe resource limit; trusted external executable.
         wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execvp(sys.argv[2],sys.argv[2:])"
         with tempfile.TemporaryFile() as out,tempfile.TemporaryFile() as err:
             result=subprocess.run([sys.executable,'-c',wrapper,str(MAX_EXPORT),self.executable,*map(str,args)],
-                cwd=cwd,stdout=out,stderr=err,timeout=self.timeout)
+                cwd=cwd,stdout=out,stderr=err,timeout=self.timeout,env=dict(os.environ,RAYON_NUM_THREADS=str(self.workers)))
             if result.returncode:
                 err.seek(0,os.SEEK_END);n=err.tell();err.seek(max(0,n-4000))
                 raise ValueError(f'retoc {args[0]} failed: '+err.read().decode(errors='replace'))
@@ -60,12 +62,13 @@ class Retoc:
     def list(self,source):
         return chunk_rows(self.run('list',source,'--path'))
     def extract(self,source,output,version,filters,*,scripts=True):
-        args=['to-legacy',source,output,'--version',version,'--no-shaders','--no-parallel']
+        args=['to-legacy',source,output,'--version',version,'--no-shaders']
+        if self.workers==1:args.append('--no-parallel')
         if not scripts:args.append('--no-script-objects')
         for f in filters:args+=['--filter',f]
         self.run(*args)
     def pack(self,source,output,version):
-        self.run('to-zen',source,output,'--version',version,'--no-parallel')
+        self.run('to-zen',source,output,'--version',version,*(['--no-parallel'] if self.workers==1 else []))
     def verify(self,utoc):
         self.run('verify',utoc)
 
@@ -88,7 +91,21 @@ def preflight(directory):
         if version is not None and version!=header['toc_version']:raise ValueError('mixed TOC versions')
         version=header['toc_version']
         for p in (toc,ucas):files[p]=fingerprint(p)
+        companion=toc.with_suffix('.pak')
+        if companion.exists() or companion.is_symlink():
+            if companion.is_symlink() or not companion.is_file():raise ValueError('unsafe companion PAK')
+            files[companion]=fingerprint(companion)
     return files,version
+
+def publish_bundle(bundle,out):
+    # Linux atomic no-replace rename, including racing empty directories.
+    libc=ctypes.CDLL(None,use_errno=True)
+    try:rename=libc.renameat2
+    except AttributeError:raise OSError(errno.ENOSYS,'atomic no-replace rename unavailable')
+    rename.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint]
+    rename.restype=ctypes.c_int
+    if rename(-100,os.fsencode(bundle),-100,os.fsencode(out),1):
+        e=ctypes.get_errno();raise OSError(e,os.strerror(e),str(out))
 
 def collect(root):
     entries={}
@@ -120,6 +137,8 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
         raise ValueError('provide a specific case-sensitive asset path/name filter')
     version_arg='UE'+version.replace('.','_')
     source=Path(source).resolve()
+    from diskcache import forbid_source
+    forbid_source(source)
     out=Path(output).resolve() if output else None
     if out and (out.is_relative_to(source) or source.is_relative_to(out) or out.exists()):
         raise ValueError('patch output must be new and separate from source')
@@ -134,14 +153,15 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
     adapter=retoc or Retoc()
     # Limit extraction to explicit candidates. Validate the effective source list
     # before allowing external tools to create filesystem paths.
+    workers=worker_count(workers)
+    if isinstance(adapter,Retoc):adapter.workers=workers
     rows=adapter.list(source)
     selected={path:chunk for _,chunk,path in rows if asset_filter in '../../../'+path and path.endswith('.uasset')}
     if any(asset_filter in '../../../'+path and path.endswith('.umap') for _,_,path in rows):
         raise ValueError('filter also matches maps; narrow the filter to textures')
     if len(selected)>MAX_ASSETS:raise ValueError('filter matches more than 1000 assets; narrow it')
-    workers=worker_count(workers)
     report={'workers':workers,'source':str(source),'filter':asset_filter,'version':version,'toc_version':toc_version,
-            'selected':len(selected),'changed':[],'skipped':[],'payload_saved_bytes':0,
+            'selected':len(selected),'changed':[],'unchanged':[],'skipped':[],'payload_saved_bytes':0,
             'verified':False,'output':None}
     if not selected:return report
     with tempfile.TemporaryDirectory(prefix='neuro-iostore-') as tmp:
@@ -150,6 +170,7 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
         adapter.extract(source,legacy,version_arg,[asset_filter])
         check()
         exported=collect(legacy)
+        if {p for p in exported if p.endswith(('.uasset','.umap'))}-set(selected):raise ValueError('unexpected asset in extraction')
         changed={}
         stop=threading.Event()
         def stopped():return stop.is_set() or bool(cancel and cancel())
@@ -176,7 +197,7 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
             for replacement,row,chunk in results:
                 check();name=row['file'];log('Evaluated '+name)
                 if not replacement:
-                    if chunk is None:report['skipped'].append(row)
+                    report['unchanged' if chunk is not None and 'before_bytes' in row else 'skipped'].append(row)
                     continue
                 base=name[:-7]
                 for ext,data in replacement.items():
@@ -233,7 +254,7 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
                     raise ValueError('patch round-trip DDS mismatch: '+name)
             ensure_original();check()
             if out.exists():raise ValueError('patch output collision')
-            bundle.rename(out)
+            publish_bundle(bundle,out)
             report.update(output=str(out),verified=True)
     return report
 

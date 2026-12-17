@@ -1,0 +1,8 @@
+{
+  "mode": "avx2",
+  "pixels": 4194304,
+  "numpy_seconds": 0.05110510299982707,
+  "native_seconds": 0.0010224279999420105,
+  "speedup": 49.98406049396693,
+  "exact_equal": true
+}

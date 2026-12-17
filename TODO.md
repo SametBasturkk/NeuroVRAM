@@ -151,3 +151,17 @@ checks, exact serializer/archive round trip and original integrity checks.
   HDR BC6H/BC7 encoders, native SIMD and persistent cache remain open.
 - [ ] Real UE5 IoStore support and advanced format/size retargeting remain
   unverified and disabled.
+
+## v0.11 progress (2026-12-16)
+
+- [x] P1-07 persistent private checksummed LRU cache including full cooked
+  sidecar groups; corruption, invalidation, source separation and eviction tests.
+- [x] P1-05 native AVX2 exact pixel-error kernel with runtime scalar/Numpy fallback.
+- [x] P1-06 BC-250 RAM reserve and bounded Retoc Rayon pool, with verified output.
+- [x] P0-03 same-format genuine UE5.0 cooked fixture through actual Retoc
+  pack/extract/repack, composite priority and exact DDS re-export.
+- [ ] P0-03 remaining: launch a shipping UE5 game, test UE5.1–5.4 and multiple
+  real assets, validate format changes and advanced candidates before enabling.
+- [ ] P0-01/P0-02: physical BC-250 VRAM, UMA, FPS and game launch regression.
+- [ ] P0-04: native CachyOS install/uninstall (artifact built on Linux host).
+- HDR is intentionally out of scope. No runtime integration.

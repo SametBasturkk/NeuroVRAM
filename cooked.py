@@ -1,5 +1,6 @@
 """Optional integration with UE4-DDS-Tools (legacy cooked assets, UE4/5.0–5.4)."""
 import os
+import hashlib
 from pathlib import Path
 import re
 import shutil
@@ -20,6 +21,10 @@ class CookedTools:
         if not self.script.is_file():raise ValueError('Select UE4-DDS-Tools src/main.py')
         if not VERSION.fullmatch(version):raise ValueError('Provide exact supported Unreal version (4.0–4.27 or 5.0–5.4)')
         self.version=version;self.timeout=timeout
+        h=hashlib.sha256(version.encode())
+        for p in sorted(self.script.parent.rglob('*.py')):
+            h.update(p.relative_to(self.script.parent).as_posix().encode());h.update(p.read_bytes())
+        self.cache_identity=h.hexdigest()
 
     def run(self,asset,mode,output,texture=None,convert_bc1=False,convert_bc3=False,channel_target=None):
         args=[sys.executable,str(self.script),str(asset)]
@@ -51,7 +56,7 @@ class CookedTools:
     def inject_bc1(self,asset,texture,output):
         self.run(asset,'inject',output,texture,convert_bc1=True)
 
-def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False,adaptive=False,advanced=False):
+def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False,adaptive=False,advanced=False):
     """files: extension -> bytes. Return verified legacy asset group or no change."""
     if '.uasset' not in files or any(e not in COMPANIONS for e in files):
         raise ValueError('unsupported cooked asset group')
@@ -159,3 +164,33 @@ def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=Non
         row.update(source_hashes={ext:digest(b) for ext,b in files.items()},
                    output_hashes={ext:digest(b) for ext,b in replacement.items()},roundtrip_verified=True)
         return replacement,row
+
+
+def process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=None,allow_cooked_bc1=False,adaptive=False,advanced=False):
+    """Persistent cooked results only for pinned real serializer, not test doubles.
+    Verify complete group and per-sidecar content hashes on cache hits. Previous
+    results were exported, validated and re-exported before being cached.
+    Archive publication always independently checks entry readback.
+    """
+    import diskcache
+    if cancel and cancel():raise InterruptedError('cancelled')
+    options=dict(profile=profile,max_size=max_size,cancel=cancel,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive,advanced=advanced)
+    identity=getattr(tools,'cache_identity',None)
+    if not identity or diskcache.path() is None:return _process_asset(name,files,tools,**options)
+    if '.uasset' not in files or any(e not in COMPANIONS or len(b)>LIMIT for e,b in files.items()):return _process_asset(name,files,tools,**options)
+    source_hashes={ext:digest(b) for ext,b in files.items()}
+    # Full name included for policy/semantic identity; no source path on disk.
+    key=diskcache.key('cooked',[identity,name,profile,max_size,allow_cooked_bc1,adaptive,advanced,source_hashes],b'')
+    cached=diskcache.get(key)
+    if cached is not None:
+        replacement,row=cached
+        if row.get('file')==name and (replacement is None or (
+                set(replacement)==set(files) and row.get('roundtrip_verified') is True and
+                row.get('source_hashes')==source_hashes and row.get('output_hashes')=={ext:digest(b) for ext,b in replacement.items()})):
+            if cancel and cancel():raise InterruptedError('cancelled')
+            return replacement,row
+    replacement,row=_process_asset(name,files,tools,**options)
+    if cancel and cancel():raise InterruptedError('cancelled')
+    # Do not persist transient serializer failures; only completed calls.
+    diskcache.put(key,row,replacement)
+    return replacement,row

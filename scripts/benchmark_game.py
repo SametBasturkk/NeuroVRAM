@@ -121,7 +121,10 @@ def main():
                                       asset_filter=match,workers=a.workers,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced)
         summary = summarize(report, time.monotonic()-start)
         summary['sampled_peak_process_tree_rss_bytes']=rss.peak
-        summary['cache_hits']=cache_stats()['hits']-cached['hits']
+        end_cache=cache_stats()
+        summary['cache_hits']=end_cache['hits']-cached['hits']
+        for name in ('disk_hits','disk_misses','disk_writes','disk_errors'):
+            summary[name]=end_cache[name]-cached[name]
         if sha256(pak) != original_hash:
             raise RuntimeError('Original PAK changed')
         result['profiles'][profile] = summary

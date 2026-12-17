@@ -27,9 +27,11 @@ jobs:
           export PATH="$PWD/dist/NeuroVRAM/bin:$PATH"
           repak --help
           retoc --help
-          xvfb-run -a python -m unittest discover -s tests -v
+          NEUROVRAM_CACHE_DIR=off xvfb-run -a python -m unittest discover -s tests -v
+      - name: Real UE5.0 fixture round-trip
+        run: python scripts/test_real_iostore.py --retoc dist/NeuroVRAM/bin/retoc --output dist/iostore-test.json
       - name: Build single pacman package
-        run: python scripts/package_arch.py dist/NeuroVRAM dist/neurovram-0.10.0-1-x86_64.pkg.tar.zst
+        run: python scripts/package_arch.py dist/NeuroVRAM dist/neurovram-0.11.0-1-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: NeuroVRAM-CachyOS-x86_64

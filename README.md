@@ -1,4 +1,4 @@
-# NeuroVRAM 0.10 — parallel offline game texture optimizer
+# NeuroVRAM 0.11 — BC-250 offline texture optimizer
 
 Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 
@@ -27,10 +27,10 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.10.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.11.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.10.0-1-x86_64.pkg.tar.zst`.
-Only a successful workflow run means a compiled package is available. Native tools were compiled and the v0.9 package was verified on the Linux build host; native CachyOS installation remains unverified.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.11.0-1-x86_64.pkg.tar.zst`.
+Only a successful workflow run means a compiled package is available. Native tools were compiled and the v0.11 package was verified on the Linux build host; native CachyOS installation remains unverified.
 
 A relocatable developer bundle is also available via
 `python3 scripts/build_bundle.py`; it contains compiled CLIs, Python source,
@@ -201,15 +201,16 @@ NEUROVRAM_COOKED_SAMPLE=/path/to/Matya-Uasset-Samples/5.0/T_Worm_D.uasset \
 python3 -m unittest discover -s tests -v
 ```
 
-## Experimental UE5 IoStore / Zen overlay (v0.6)
+## Experimental UE5 IoStore / Zen overlay (v0.11)
 
 This opt-in pipeline uses the bundled [retoc](https://github.com/trumank/retoc)
 and UE4-DDS-Tools tools. Select the exact confirmed game version (UE5.0–5.4)
 and a specific case-sensitive package path filter, e.g. `/Textures/T_Rock`.
 The filter limits extraction to at most 1000 matching assets. Start with one
 known texture. Retoc's documented CLI is used for Zen/Legacy conversion; the
-adapter is not yet validated with a real retoc binary in the development
-environment.
+adapter has passed real retoc extraction, repacking and composite DDS round-trip
+with a pinned MIT-licensed UE5.0 cooked Texture2D fixture. A shipping UE5 game
+launch remains unverified.
 
 Desktop: open **Unreal cooked texture ayarları**, select UE4-DDS-Tools
 `src/main.py`, UE version, retoc executable and texture filter. Run Analyze
@@ -339,7 +340,7 @@ extraction or cancellation prevents publication of a partial overlay.
 `--workers 1` uses the serial path; 2–8 explicitly select concurrency.
 On the BC-250 shared-memory system start with 2–4 workers; higher values
 can increase temporary CPU-memory use. The desktop exposes the same setting.
-Loose-file orchestration remains serial; IoStore texture evaluation is now bounded and parallel, while extraction/repack and publication stay serial.
+Loose-file orchestration remains serial; IoStore evaluation and native extraction/repacking use bounded workers, while publication remains serial.
 
 Same-format mip candidates are evaluated deepest-first; if a candidate
 passes, smaller payloads cannot beat it within the permitted mip range.
@@ -411,11 +412,10 @@ python batch.py /path/to/game --output /path/to/separate-output \
 - NumPy vectorized BC3-to-BC1 block relabeling, binary alpha and channel
   encoding accelerate CPU work using NumPy's available SIMD dispatch; not
   a hand-written AVX2 backend. A process-local, 32 MiB bounded LRU memoizes
-  DDS choices by content, policy and settings. Cached cooked results still
-  go through serializer/repack validation. No persistent asset cache.
-- RAM-aware worker cap includes Linux MemAvailable, a 512 MiB reserve and
+  DDS choices by content, policy and settings. Persistent cooked cache validates source/output checksums and retains verified groups; archive publication still verifies the output.
+- RAM-aware worker cap includes Linux MemAvailable, a 512 MiB reserve (2 GiB on detected BC-250) and
   readable cgroup-v2 limits; it is a heuristic, not a hard RAM guarantee.
-  IoStore parallelizes analysis only; Zen retargeting remains disabled.
+  IoStore also bounds Retoc Rayon threads; Zen retargeting remains disabled.
 - Non-multiple-of-four format retargets store logical width/height with
   block-rounded payload; the output exact DDS is verified before publication.
 
@@ -453,6 +453,37 @@ python3 batch.py /path/to/game --output /separate/output --ue-version 4.21 \
   goal is reported. This is not a global VRAM budget or residency guarantee.
   Loose DDS and IoStore are not subject to this per-PAK selection.
 - HDR BC6H encoding, BC7 encoding, explicit material dependency analysis,
-  persistent cache and real GPU testing remain future work.
+  and real GPU testing remain future work. HDR is intentionally out of scope.
 
 See [v0.10 development results](docs/v10-benchmark.md).
+
+
+## v0.11 BC-250 CPU, disk cache and IoStore
+
+- Native C exact RGB SSE and maximum alpha difference with runtime AVX2 dispatch
+  (Zen 2 compatible) and scalar fallback; NumPy fallback if native library is
+  absent. SSIM calculation and accepted quality thresholds are unchanged.
+  This is a quality-metric kernel, not a new BC encoder.
+- BC-250 PCI ID 1002:13fe autodetection reserves 2 GiB of available RAM;
+  the same CPU affinity/cgroup cap controls each texture worker and Retoc
+  Rayon pool. Set `NEUROVRAM_BC250=1` for forced policy. This is a heuristic.
+- Persistent private SQLite cache defaults to `$XDG_CACHE_HOME/neurovram`
+  (or `~/.cache/neurovram`). Keys include content, settings, optimizer source,
+  library versions and cooked tool hash. Cached groups keep validated
+  sidecar bytes and checksums. No source game files written; a directory
+  inside the source is rejected. Logical LRU budget 512 MiB, entry limit
+  32 MiB; SQLite allocation/journal overhead may exceed the logical budget.
+  Set `NEUROVRAM_CACHE_MIB=256` (16–2048), `NEUROVRAM_CACHE_DIR=off` to disable,
+  or set a separate private directory. Clear when no optimization is running:
+  `python /opt/neurovram/diskcache.py --clear`.
+  The GUI/report includes hit/miss/error counters. Cache is not a game/runtime
+  disk cache and does not accelerate game loading.
+- IoStore now preserves bounded zero-only Retoc legacy UE5 header padding,
+  rejects unexpected extraction assets, checks companion PAK fingerprints,
+  bounds Rayon threads and atomically publishes the complete patch directory
+  without replacing any existing destination. Real fixture reproducer:
+  `python scripts/test_real_iostore.py --retoc build/retoc/release/retoc --output /tmp/ue5.json`.
+  Only correct-version, unencrypted/unsigned, single-partition containers;
+  same-format mip optimization only. Not a universal UE5 game patcher.
+
+See [v0.11 measurements](docs/v11-benchmark.md).

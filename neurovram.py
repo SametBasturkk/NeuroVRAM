@@ -169,8 +169,9 @@ _CACHE_LIMIT=32*1024**2
 _CACHE_ENTRIES=512
 
 def cache_stats():
+    from diskcache import stats
     with _CACHE_LOCK:
-        return dict(hits=_CACHE_HITS,misses=_CACHE_MISSES,entries=len(_CACHE),bytes=_CACHE_BYTES)
+        return dict(hits=_CACHE_HITS,misses=_CACHE_MISSES,entries=len(_CACHE),bytes=_CACHE_BYTES,**stats())
 
 def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, max_drop=None, adaptive=False, advanced=False):
     global _CACHE_BYTES,_CACHE_HITS,_CACHE_MISSES
@@ -186,7 +187,20 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
             output,row,weight=hit
             return (data if output is None else output),deepcopy(row)
         _CACHE_MISSES+=1
-    output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
+    import diskcache
+    persistent_key=diskcache.key('dds',key[1:],key[0])
+    cached=diskcache.get(persistent_key)
+    if cached is not None:
+        parts,row=cached
+        try:
+            output=data if parts is None else parts['dds']
+            before,after=parse(data),parse(output)
+            if (row['before_bytes'],row['after_bytes'],row['saved_bytes'])!=(before.payload_bytes,after.payload_bytes,before.payload_bytes-after.payload_bytes) or after.payload_bytes>before.payload_bytes:
+                raise ValueError('cache metric mismatch')
+        except (KeyError,ValueError,TypeError):cached=None
+    if cached is None:
+        output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive,advanced=advanced)
+        diskcache.put(persistent_key,row,None if output==data else {'dds':output})
     stored=None if output==data else output
     weight=(len(stored) if stored is not None else 0)+2048
     if weight<=2*1024**2:
@@ -224,7 +238,10 @@ def main(argv=None):
     p.add_argument('--ue5-inventory',action='store_true')
     a=p.parse_args(argv)
     if a.max_size<1 or not a.source.is_dir():p.error('valid source directory and positive size required')
-    root=a.source.resolve();out=a.output.resolve() if a.output else None
+    root=a.source.resolve()
+    from diskcache import forbid_source
+    forbid_source(root)
+    out=a.output.resolve() if a.output else None
     if out and (out==root or root in out.parents or out in root.parents):p.error('output must be separate from source')
     if a.ue5_inventory:
         for row in inventory(root):print(json.dumps(row))

@@ -36,6 +36,9 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
     if not isinstance(target_saved_bytes,int) or target_saved_bytes<0:raise ValueError('invalid target savings')
     workers=worker_count(workers)
     root=Path(source).resolve()
+    from diskcache import forbid_source,stats as disk_stats
+    forbid_source(root)
+    initial_cache=disk_stats()
     if profile not in PROFILES or max_size<1:raise ValueError('Invalid optimization profile')
     if output is not None:
         out=Path(output).expanduser().resolve()
@@ -147,6 +150,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         event(type='progress',current=i+1,total=len(jobs),message=label)
         event(type='stats',changed=report['changed'],saved=report['payload_saved_bytes'],patches=report['patches'],failed=len(report['failed']))
     report['cancelled']=stopped()
+    report['disk_cache']={k:v-initial_cache[k] for k,v in disk_stats().items()}
     if session:
         write_new(session/'report.json',(json.dumps(report,indent=2)+'\n').encode(),session)
     return report

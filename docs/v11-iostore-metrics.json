@@ -1,0 +1,127 @@
+{
+  "source": "https://raw.githubusercontent.com/matyalatte/Matya-Uasset-Samples/a7921caec72aca1d1a9cf28e488d702dceaf6f93/5.0/T_Worm_D",
+  "license": "MIT",
+  "source_sha256": {
+    "global.ucas": "a11b48da63a346b8d94a1995d588229cd86cf1112353c1f40c86548f82f617d3",
+    "global.utoc": "b2a58225e83e6268604dea84cbe38ae70c5f59dfa51b7ab66fc294147e8d4176",
+    "pakchunk0.pak": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
+    "pakchunk0.ucas": "749ef34db0b4111129738cfdec85bfde528c297314b34a547b58cf49f9b05c61",
+    "pakchunk0.utoc": "73788e0dacde783377b6df81009b76967e95f5a94c0f8fac4bd861c6fdac369a"
+  },
+  "source_preserved": true,
+  "fixture_only": true,
+  "game_launch_tested": false,
+  "gpu_vram_measured": false,
+  "runs": {
+    "1": {
+      "workers": 1,
+      "filter": "T_Worm_D",
+      "version": "5.0",
+      "toc_version": 5,
+      "selected": 1,
+      "changed": [
+        {
+          "format": "BC1",
+          "width": 256,
+          "height": 256,
+          "before_bytes": 43704,
+          "after_bytes": 10936,
+          "saved_bytes": 32768,
+          "output_format": "BC1",
+          "output_width": 128,
+          "output_height": 128,
+          "method": "mip-only",
+          "metrics": {
+            "ssim": 0.9501592976157553,
+            "psnr_db": 35.830838572419474,
+            "alpha_max_error": 0
+          },
+          "mip_drop": 1,
+          "file": "Worm/Content/Textures/T_Worm_D.uasset",
+          "asset_type": "legacy-cooked",
+          "format_preserved": true,
+          "sidecar_fallbacks": 0,
+          "bc1_eligible": false,
+          "bc1_gate": "disabled",
+          "source_hashes": {
+            ".uasset": "84020e7de42b58024f0071f7cabfc06c91397002c947a41886e8929a84f269ff",
+            ".uexp": "e8d891e4f374569aa2b9d2ce1f75a4f770897b223b7921ccf2238797068e5888",
+            ".ubulk": "dd293cd2d635f539b723d7e2da185a2b2158c9e2fc6ee7356ac4c00fe5f721a4"
+          },
+          "output_hashes": {
+            ".uasset": "68ac42b47b39313f0975a69320c7dac966d407edd90af568e84b52c65a5d24ca",
+            ".uexp": "b2b22c7fe9ad2ba61f1b3e413ff237ffeae39f66a545437c08987acf68d2de01",
+            ".ubulk": "181069c21786cc7a27679ebbd6e0aa5559f7ce5a7a7f03c699fc9e784ebe4c13"
+          },
+          "roundtrip_verified": true
+        }
+      ],
+      "unchanged": [],
+      "skipped": [],
+      "payload_saved_bytes": 32768,
+      "verified": true,
+      "seconds": 0.987,
+      "cache": {
+        "disk_hits": 0,
+        "disk_misses": 2,
+        "disk_writes": 2,
+        "disk_errors": 0
+      }
+    },
+    "2": {
+      "workers": 2,
+      "filter": "T_Worm_D",
+      "version": "5.0",
+      "toc_version": 5,
+      "selected": 1,
+      "changed": [
+        {
+          "after_bytes": 10936,
+          "asset_type": "legacy-cooked",
+          "bc1_eligible": false,
+          "bc1_gate": "disabled",
+          "before_bytes": 43704,
+          "file": "Worm/Content/Textures/T_Worm_D.uasset",
+          "format": "BC1",
+          "format_preserved": true,
+          "height": 256,
+          "method": "mip-only",
+          "metrics": {
+            "alpha_max_error": 0,
+            "psnr_db": 35.830838572419474,
+            "ssim": 0.9501592976157553
+          },
+          "mip_drop": 1,
+          "output_format": "BC1",
+          "output_hashes": {
+            ".uasset": "68ac42b47b39313f0975a69320c7dac966d407edd90af568e84b52c65a5d24ca",
+            ".ubulk": "181069c21786cc7a27679ebbd6e0aa5559f7ce5a7a7f03c699fc9e784ebe4c13",
+            ".uexp": "b2b22c7fe9ad2ba61f1b3e413ff237ffeae39f66a545437c08987acf68d2de01"
+          },
+          "output_height": 128,
+          "output_width": 128,
+          "roundtrip_verified": true,
+          "saved_bytes": 32768,
+          "sidecar_fallbacks": 0,
+          "source_hashes": {
+            ".uasset": "84020e7de42b58024f0071f7cabfc06c91397002c947a41886e8929a84f269ff",
+            ".ubulk": "dd293cd2d635f539b723d7e2da185a2b2158c9e2fc6ee7356ac4c00fe5f721a4",
+            ".uexp": "e8d891e4f374569aa2b9d2ce1f75a4f770897b223b7921ccf2238797068e5888"
+          },
+          "width": 256
+        }
+      ],
+      "unchanged": [],
+      "skipped": [],
+      "payload_saved_bytes": 32768,
+      "verified": true,
+      "seconds": 0.347,
+      "cache": {
+        "disk_hits": 1,
+        "disk_misses": 0,
+        "disk_writes": 0,
+        "disk_errors": 0
+      }
+    }
+  }
+}

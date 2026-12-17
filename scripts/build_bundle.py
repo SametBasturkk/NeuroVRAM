@@ -9,8 +9,8 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.10.0'
-MODULES=('advanced.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
+VERSION='0.11.0'
+MODULES=('cpu.py','diskcache.py','advanced.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))
 
@@ -46,6 +46,8 @@ def build(destination):
     with tempfile.TemporaryDirectory(prefix='.neurovram-build-',dir=destination.parent) as work:
         stage=Path(work)/'bundle';stage.mkdir()
         bindir=stage/'bin';bindir.mkdir()
+        shutil.copytree(ROOT/'native',stage/'native')
+        run([os.environ.get('CC','cc'),'-O3','-fPIC','-shared',str(ROOT/'native/cpu.c'),'-o',str(bindir/'libneurovram_cpu.so')])
         source=stage/'vendor';source.mkdir()
         for p in MODULES:shutil.copy2(ROOT/p,stage/p)
         shutil.copytree(ROOT/'docs',stage/'docs')

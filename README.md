@@ -1,6 +1,7 @@
-# NeuroVRAM 0.13 — BC-250 offline texture optimizer
+# NeuroVRAM 0.14 — BC-250 offline texture optimizer
 
-Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected unencrypted legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
+Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
+See [manual AES-256 and tested limits](docs/v14-aes.md) for encrypted inputs. Older examples assume no key.
 
 ## Single package for CachyOS / Arch Linux
 
@@ -27,9 +28,9 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.13.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.14.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.13.0-1-x86_64.pkg.tar.zst`.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.14.0-1-x86_64.pkg.tar.zst`.
 Only a successful workflow run means a compiled package is available. Native AVX2 library was compiled and the v0.12 local package uses the unchanged, previously compiled Rust tools; the Linux archive was verified; native CachyOS installation remains unverified.
 
 A relocatable developer bundle is also available via
@@ -71,7 +72,7 @@ Output is isolated in a new `NeuroVRAM-*` directory for every build:
 - `loose-dds/`: optimized standalone DDS files (not automatically packed).
 - `report.json`: per-file savings, hashes, errors, and unsupported asset counts.
 
-The PAK pipeline only handles DDS entries in supported unencrypted ordinary PAK
+The PAK pipeline only handles DDS entries in supported ordinary PAK
 archives. Legacy cooked UTexture2D assets can be enabled using the optional adapter below. IoStore can be enabled separately through the experimental retoc adapter below. Patch
 compatibility is game-dependent. Do not copy overlays into a game unless it
 supports this mod format. No game install, runtime injection, or driver change
@@ -130,7 +131,7 @@ python3 pak.py "/path/to/game/Content/Paks/example.pak"
 python3 pak.py "/path/to/game/Content/Paks/example.pak" --output-pak "$HOME/neurovram-patch_P.pak" --profile balanced --max-size 2048
 ```
 
-Default is dry run. This adapter lists PAK entries and reads only standalone DDS files using repak. If requested, it creates a **separate experimental overlay** containing only modified DDS files, using the original mount point and archive version. Each generated entry is read back and SHA-256 checked; output is published only after verification. It rejects unsafe paths, case collisions, existing output, signed sidecar packages and PAKs with sibling IoStore containers. Encrypted indexes are rejected; extraction errors (including encrypted entries) abort the job. It cannot prove that all entries in an archive are unencrypted or that the game will mount an unsigned mod. It does not install anything. Place output outside the entire game directory and install only using the game's supported mod procedure.
+Default is dry run. This adapter lists PAK entries and reads only standalone DDS files using repak. If requested, it creates a **separate experimental overlay** containing only modified DDS files, using the original mount point and archive version. Each generated entry is read back and SHA-256 checked; output is published only after verification. It rejects unsafe paths, case collisions, existing output, signed sidecar packages and PAKs with sibling IoStore containers. Without a supplied key, encrypted indexes are rejected; extraction errors (including encrypted entries) abort the job. It cannot prove that all entries in an archive are unencrypted or that the game will mount an unsigned mod. It does not install anything. Place output outside the entire game directory and install only using the game's supported mod procedure.
 
 Per-entry extraction/output limit: 128 MiB; overlay size limit: 4 GiB; repak subprocess timeout: 300 seconds. These are conservative prototype limits. The report identifies the count of cooked asset entries, changed DDS paths, hashes and potential texture payload savings.
 
@@ -238,7 +239,7 @@ cooked tool and UE version flags.
 
 Pipeline:
 1. Validate UTOC headers, complete single-partition UTOC/UCAS pairs, matching
-   TOC versions and absence of encryption/signing flags. Entire sets containing
+   TOC versions and absence of signing flags and a supplied key for encrypted inputs. Entire sets containing
    unsupported containers are rejected. Original fingerprints checked again
    before publishing. No keys or signature bypass.
 2. Inspect effective package identity using retoc list; restrict selection by
@@ -311,7 +312,7 @@ Synthetic fixtures cover mip trimming, BC1 encoding and nonmultiple-of-four size
 specifies UE 4.25. Downloaded game files and generated overlays are not published.
 The optional GitHub benchmark workflow builds the vendored repak and downloads
 the tested free UE4.21 game [What Never Was](https://ackehallgren.itch.io/whatneverwas).
-Frozen-index PAKs and signed/encrypted archives are rejected. See
+Frozen-index PAKs and signed archives are rejected. See
 [real benchmark evidence](docs/real-game-benchmark.md).
 
 For your own unencrypted, unsigned legacy PAK, run:
@@ -482,7 +483,7 @@ See [v0.10 development results](docs/v10-benchmark.md).
   bounds Rayon threads and atomically publishes the complete patch directory
   without replacing any existing destination. Real fixture reproducer:
   `python scripts/test_real_iostore.py --retoc build/retoc/release/retoc --output /tmp/ue5.json`.
-  Only correct-version, unencrypted/unsigned, single-partition containers;
+  Only correct-version, unsigned, single-partition containers;
   same-format mip optimization by default. v0.12 adds opt-in UE5.0 retargeting. Not a universal UE5 game patcher.
 
 See [v0.11 measurements](docs/v11-benchmark.md).

@@ -27,7 +27,7 @@ class App(tk.Tk):
         self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
         self.repak=tk.StringVar(value=resolve_binary('repak'))
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048');self.workers=tk.StringVar(value='0');self.target_savings=tk.StringVar(value='0')
-        self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.advanced=tk.BooleanVar(value=False);self.permission=tk.BooleanVar(value=False)
+        self.archive_key=None;self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.advanced=tk.BooleanVar(value=False);self.permission=tk.BooleanVar(value=False)
         self.cooked_script=tk.StringVar(value=bundled_cooked() or '');self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value=resolve_binary('retoc'));self.asset_filter=tk.StringVar(value='')
         self.progress=tk.DoubleVar(value=0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
@@ -82,7 +82,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.13  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.14  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -123,7 +123,7 @@ class App(tk.Tk):
         auth=ttk.Checkbutton(config,text='Bu oyunun dosyalarını modifiye etme iznim var',variable=self.permission)
         auth.pack(fill='x',pady=(3,8));self.controls.append(auth)
 
-        advanced=ttk.Button(config,text='Unreal cooked texture ayarları',command=self._cooked_settings)
+        advanced=ttk.Button(config,text='Unreal ayarları ve AES-256',command=self._cooked_settings)
         advanced.pack(fill='x',pady=(5,0));self.controls.append(advanced)
         self._label(config,'Orijinal dosyalar değiştirilmez. IoStore için deneysel\ndesteği ayarlardan etkinleştirin.',color=MUTED,size=9,justify='left').pack(fill='x',pady=(9,0))
         actions=tk.Frame(config,bg=PANEL);actions.pack(fill='x',side='bottom')
@@ -171,7 +171,7 @@ class App(tk.Tk):
 
     def _cooked_settings(self):
         dialog=tk.Toplevel(self);dialog.title('Unreal cooked texture desteği')
-        dialog.configure(bg=PANEL);dialog.transient(self);dialog.grab_set();dialog.geometry('680x450')
+        dialog.configure(bg=PANEL);dialog.transient(self);dialog.grab_set();dialog.geometry('700x660')
         box=tk.Frame(dialog,bg=PANEL,padx=20,pady=15);box.pack(fill='both',expand=True)
         self._label(box,'UE4-DDS-Tools (isteğe bağlı)',size=14,bold=True).pack(fill='x')
         self._label(box,'Güvenilen src/main.py dosyası ve oyunun doğrulanmış UE sürümü.',color=MUTED).pack(fill='x',pady=(6,12))
@@ -193,9 +193,52 @@ class App(tk.Tk):
         ttk.Button(rtl,text='Seç',command=select_retoc).pack(side='left',padx=(7,0))
         self._label(box,'Texture yol filtresi (ör. /Textures/T_Rock; büyük/küçük harf duyarlı)',color=MUTED).pack(fill='x')
         ttk.Entry(box,textvariable=self.asset_filter).pack(fill='x',pady=(3,0))
+        from archive_key import ArchiveKey
+        self._label(box,'AES-256 • Yalnızca sonraki işlem için (hex veya Base64)',color=MUTED).pack(fill='x',pady=(12,4))
+        keyline=tk.Frame(box,bg=PANEL);keyline.pack(fill='x')
+        value=tk.StringVar(dialog)
+        visible=tk.BooleanVar(dialog)
+        authorized=tk.BooleanVar(dialog)
+        field=ttk.Entry(keyline,name='aes',textvariable=value,show='*',exportselection=False)
+        field.pack(side='left',fill='x',expand=True)
+        status=tk.StringVar(dialog)
+        def validate(*_):
+            valid=True
+            message='Anahtar hazır' if self.archive_key else 'Anahtar isteğe bağlı'
+            if value.get():
+                try:
+                    ArchiveKey(value.get())
+                    message='Biçim geçerli. Anahtar arşiv okunurken doğrulanacak.'
+                except ValueError:
+                    valid=False
+                    message='64 hex karakter (0x isteğe bağlı) veya 32 baytlık Base64 girin.'
+            status.set(message)
+            enabled=valid and (not value.get() or authorized.get())
+            done.configure(state='normal' if enabled else 'disabled')
+        def clear():
+            self.archive_key=None
+            value.set('')
+            authorized.set(False)
+            visible.set(False)
+            field.configure(show='*')
+        def accept():
+            if value.get():
+                if not authorized.get():return
+                self.archive_key=ArchiveKey(value.get())
+            value.set('')
+            dialog.destroy()
+        ttk.Checkbutton(keyline,name='reveal',text='Göster',variable=visible,
+                        command=lambda:field.configure(show='' if visible.get() else '*')).pack(side='left')
+        ttk.Button(keyline,text='Sil',command=clear).pack(side='left')
+        ttk.Label(box,textvariable=status).pack(anchor='w')
+        ttk.Checkbutton(box,name='authorized',text='Bu anahtarla arşivi okumaya yetkiliyim. Çıktının şifresiz olacağını biliyorum.',
+                        variable=authorized,command=validate).pack(anchor='w')
         buttons=tk.Frame(box,bg=PANEL);buttons.pack(fill='x',pady=(13,0))
-        ttk.Button(buttons,text='Devre dışı bırak',command=lambda:(self.ue_version.set(''),self.asset_filter.set(''),dialog.destroy())).pack(side='left')
-        ttk.Button(buttons,text='Tamam',style='Primary.TButton',command=dialog.destroy).pack(side='right')
+        ttk.Button(buttons,text='Devre dışı bırak',command=lambda:(clear(),self.ue_version.set(''),self.asset_filter.set(''),dialog.destroy())).pack(side='left')
+        done=ttk.Button(buttons,name='confirm',text='Tamam',style='Primary.TButton',command=accept)
+        done.pack(side='right')
+        value.trace_add('write',validate)
+        validate()
     def _choose_dir(self,var):
         value=filedialog.askdirectory(parent=self)
         if value:var.set(value)
@@ -231,6 +274,17 @@ class App(tk.Tk):
         config=dict(source=source,output=self.destination.get().strip() if build else None,
                     profile=self.profile.get(),max_size=int(self.size.get()),allow_bc1=self.bc1.get(),allow_cooked_bc1=self.cooked_bc1.get(),adaptive=self.adaptive.get() or self.advanced.get(),advanced=self.advanced.get(),workers=int(self.workers.get()),target_saved_bytes=target*1024**2,
                     repak=self.repak.get().strip() or None,cooked_tool=(self.cooked_script.get().strip() or None) if self.ue_version.get() else None,ue_version=self.ue_version.get() or None,retoc=(self.retoc.get().strip() or None) if self.asset_filter.get().strip() else None,asset_filter=self.asset_filter.get().strip() or None)
+        if self.archive_key:
+            from toolchain import bundled_binary
+            for tool in ('repak','retoc'):
+                if tool=='retoc' and not config['asset_filter']:continue
+                trusted=bundled_binary(tool)
+                if not trusted or config[tool] not in (None,trusted):
+                    messagebox.showerror('AES-256','AES için paketle gelen repak ve retoc araçlarını kullanın.')
+                    return
+                config[tool]=trusted
+        config['archive_key']=self.archive_key
+        self.archive_key=None
         self.stop.clear();self.last_output=None;self.open_output.configure(state='disabled')
         self._busy(True);self.progress.set(0);self.status.set('Oyun klasörü taranıyor…')
         for v in self.metrics.values():v.set('—')

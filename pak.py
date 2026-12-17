@@ -1,4 +1,4 @@
-"""Optional repak adapter for ordinary DDS files in unencrypted Unreal PAKs.
+"""Optional repak adapter for ordinary DDS files in Unreal PAKs.
 
 Legacy cooked assets require optional UE4-DDS-Tools. IoStore is unsupported.
 No original archive is written. Only changed DDS files enter the new overlay.
@@ -26,7 +26,8 @@ def safe_entry(name):
     return PurePosixPath(name)
 
 class Repak:
-    def __init__(self, executable=None, timeout=300):
+    def __init__(self, executable=None, timeout=300,*,archive_key=None):
+        self.archive_key=archive_key
         from toolchain import resolve_binary
         self.executable=resolve_binary('repak',executable)
         self.timeout=timeout
@@ -37,11 +38,14 @@ class Repak:
         cap=4*1024**3 if args[0]=='pack' else LIMIT
         # Apply resource limits in a separate Python process, not preexec_fn:
         # the desktop UI invokes this adapter from a worker thread.
-        wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execvp(sys.argv[2],sys.argv[2:])"
+        secret=self.archive_key.pipe() if self.archive_key is not None and args[0] not in {'pack','to-zen'} else None
+        flags=['--aes-stdin'] if secret else []
+        from archive_key import LIMITED_EXEC
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-            completed=subprocess.run([sys.executable,'-c',wrapper,str(cap),self.executable,*map(str,args)],
+            completed=subprocess.run([sys.executable,'-c',LIMITED_EXEC,str(cap),self.executable,*flags,*map(str,args)],input=secret,
                 stdout=stdout,stderr=stderr,check=False,timeout=self.timeout)
             if completed.returncode!=0:
+                if secret:raise RuntimeError('repak rejected archive or AES key')
                 stderr.seek(0)
                 raise RuntimeError(f'repak {args[0]} failed: {stderr.read(4096).decode(errors="replace")}')
             stdout.seek(0)
@@ -55,7 +59,7 @@ class Repak:
         for line in content.splitlines():
             k,sep,v=line.partition(': ')
             if sep:fields[k]=v
-        if fields.get('encrypted index')!='false':
+        if fields.get('encrypted index') not in (('false','true') if self.archive_key else ('false',)):
             raise ValueError('encrypted or unknown index status')
         version=fields.get('version','')
         # Version 9 has a 1-byte FrozenIndex flag before 160 compression bytes.

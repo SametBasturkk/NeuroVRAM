@@ -146,6 +146,9 @@ enum Action {
 #[derive(Parser, Debug)]
 #[command(author, version)]
 struct Args {
+    /// Read one AES-256 key from a private stdin pipe.
+    #[arg(long, conflicts_with = "aes_key")]
+    aes_stdin: bool,
     /// 256 bit AES encryption key as base64 or hex string if the pak is encrypted
     #[arg(short, long)]
     aes_key: Option<AesKey>,
@@ -176,7 +179,13 @@ impl std::str::FromStr for AesKey {
 }
 
 fn main() -> Result<(), repak::Error> {
-    let args = Args::parse();
+    let mut args = Args::parse();
+    if args.aes_stdin {
+        let mut key = [0u8; 64];
+        std::io::Read::read_exact(&mut std::io::stdin(), &mut key)?;
+        let text = String::from_utf8_lossy(&key);
+        args.aes_key = Some(text.parse()?);
+    }
     let aes_key = args.aes_key.map(|k| k.0);
 
     match args.action {

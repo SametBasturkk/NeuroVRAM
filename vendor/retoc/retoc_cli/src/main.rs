@@ -277,6 +277,9 @@ enum Action {
 #[derive(Parser, Debug)]
 #[clap(version)]
 struct Args {
+    /// Read one AES-256 key from a private stdin pipe.
+    #[arg(long, conflicts_with = "aes_key")]
+    aes_stdin: bool,
     #[arg(short, long)]
     aes_key: Option<String>,
     #[arg(long)]
@@ -288,7 +291,13 @@ struct Args {
 }
 
 fn main() -> Result<()> {
-    let args = Args::parse();
+    let mut args = Args::parse();
+    if args.aes_stdin {
+        let mut key = [0u8; 64];
+        std::io::Read::read_exact(&mut std::io::stdin(), &mut key)?;
+        let text = String::from_utf8_lossy(&key);
+        args.aes_key = Some(text.into_owned());
+    }
 
     let mut config = Config {
         container_header_version_override: args.override_container_header_version,

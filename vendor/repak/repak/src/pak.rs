@@ -375,7 +375,15 @@ impl Pak {
             #[cfg(not(feature = "encryption"))]
             return Err(super::Error::Encryption);
             #[cfg(feature = "encryption")]
-            decrypt(key, &mut index)?;
+            {
+                if index.is_empty() || index.len() % 16 != 0 {
+                    return Err(super::Error::Aes);
+                }
+                decrypt(key, &mut index)?;
+                if hash(&index).0 != footer.hash.0 {
+                    return Err(super::Error::Aes);
+                }
+            }
         }
 
         let mut index = io::Cursor::new(index);

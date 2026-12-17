@@ -35,3 +35,7 @@ Cargo build requires access to Cargo registries. No upstream git fetch needed. A
   prefix followed by import names. Format retargeting extends the prefix
   without renumbering existing names; strict metadata verification and
   composite DDS round-trip remain mandatory.
+
+## NeuroVRAM 0.14 local patches
+
+Both CLI readers accept --aes-stdin for a 64-character hex key. Repak also checks encrypted index alignment and SHA-1 before parsing. Dependency versions and upstream notices are unchanged.

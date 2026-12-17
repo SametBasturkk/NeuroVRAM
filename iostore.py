@@ -1,7 +1,7 @@
 """Experimental retoc Zen -> Legacy -> Zen texture overlay pipeline.
 
 Requires trusted retoc and UE4-DDS-Tools, exact engine version and asset filter.
-Does not install patches, decrypt or alter original files.
+Does not install patches or alter original files.
 """
 import argparse
 import ctypes
@@ -43,16 +43,20 @@ def chunk_rows(blob):
     return rows
 
 class Retoc:
-    def __init__(self,executable=None,timeout=1200):
+    def __init__(self,executable=None,timeout=1200,*,archive_key=None):
+        self.archive_key=archive_key
         from toolchain import resolve_binary
         self.executable=resolve_binary('retoc',executable);self.timeout=timeout;self.workers=1
     def run(self,*args,cwd=None):
         # Worker-thread safe resource limit; trusted external executable.
-        wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execvp(sys.argv[2],sys.argv[2:])"
+        secret=self.archive_key.pipe() if self.archive_key is not None and args[0] not in {'pack','to-zen'} else None
+        flags=['--aes-stdin'] if secret else []
+        from archive_key import LIMITED_EXEC
         with tempfile.TemporaryFile() as out,tempfile.TemporaryFile() as err:
-            result=subprocess.run([sys.executable,'-c',wrapper,str(MAX_EXPORT),self.executable,*map(str,args)],
+            result=subprocess.run([sys.executable,'-c',LIMITED_EXEC,str(MAX_EXPORT),self.executable,*flags,*map(str,args)],input=secret,
                 cwd=cwd,stdout=out,stderr=err,timeout=self.timeout,env=dict(os.environ,RAYON_NUM_THREADS=str(self.workers)))
             if result.returncode:
+                if secret:raise ValueError('retoc rejected container or AES key')
                 err.seek(0,os.SEEK_END);n=err.tell();err.seek(max(0,n-4000))
                 raise ValueError(f'retoc {args[0]} failed: '+err.read().decode(errors='replace'))
             out.seek(0)
@@ -72,7 +76,7 @@ class Retoc:
     def verify(self,utoc):
         self.run('verify',utoc)
 
-def preflight(directory):
+def preflight(directory,*,keyed=False):
     root=Path(directory)
     if not root.is_dir():raise ValueError('select Content/Paks directory')
     tocs=sorted(root.glob('*.utoc'))
@@ -84,7 +88,7 @@ def preflight(directory):
         ucas=toc.with_suffix('.ucas')
         if any(p.is_symlink() or not p.is_file() for p in (toc,ucas)):raise ValueError('missing or unsafe UTOC/UCAS pair')
         header=probe_utoc(toc)
-        if header['encrypted'] or header['signed'] or toc.with_suffix('.sig').exists():
+        if (header['encrypted'] and not keyed) or header['signed'] or toc.with_suffix('.sig').exists():
             raise ValueError('encrypted or signed container; skipping whole set')
         if header['partition_count']!=1 or header['container_flags']&~15:
             raise ValueError('unsupported multipart or unknown container flags')
@@ -153,15 +157,21 @@ def optimize_iostore(source,output=None,*,retoc=None,cooked_tools,version,asset_
         if cancel and cancel():raise InterruptedError('cancelled')
     def log(msg):
         if progress:progress(msg)
+    keyed=isinstance(retoc,Retoc) and retoc.archive_key is not None
     def ensure_original():
-        current,_=preflight(source)
+        current,_=preflight(source,keyed=keyed)
         if current!=original:raise ValueError('source container set changed during operation')
-    check();original,toc_version=preflight(source)
+    check();original,toc_version=preflight(source,keyed=keyed)
     adapter=retoc or Retoc()
     # Limit extraction to explicit candidates. Validate the effective source list
     # before allowing external tools to create filesystem paths.
     workers=worker_count(workers)
     if isinstance(adapter,Retoc):adapter.workers=workers
+    if keyed:
+        for toc in sorted(source.glob('*.utoc')):
+            if probe_utoc(toc)['encrypted']:
+                check()
+                adapter.verify(toc)
     rows=adapter.list(source)
     selected={path:chunk for _,chunk,path in rows if asset_filter in '../../../'+path and path.endswith('.uasset')}
     if any(asset_filter in '../../../'+path and path.endswith('.umap') for _,_,path in rows):

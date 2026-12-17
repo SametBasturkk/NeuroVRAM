@@ -1,4 +1,5 @@
 """Game-folder orchestration shared by CLI and desktop app."""
+import sys
 import argparse
 import json
 from pathlib import Path
@@ -23,7 +24,7 @@ def discover(root):
     return paths
 
 def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,
-             repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None,workers=0,target_saved_bytes=0):
+             repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None,workers=0,target_saved_bytes=0,archive_key=None):
     from toolchain import bundled_cooked,resolve_binary
     cooked_tool=cooked_tool or (bundled_cooked() if ue_version and not cooked_tools else None)
     repak=resolve_binary('repak',repak)
@@ -76,7 +77,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         event(type='detail',message='IoStore detected; enable the experimental adapter in settings.')
     if counts['.uasset'] and not cooked_tools:
         event(type='detail',message='Cooked assets detected; configure UE4-DDS-Tools to enable legacy texture support.')
-    backend=adapter or (Repak(repak) if shutil.which(repak) else None)
+    backend=adapter or (Repak(repak,archive_key=archive_key) if shutil.which(repak) else None)
     for i,path in enumerate(jobs):
         if stopped():break
         rel=path.relative_to(root);label=str(rel)
@@ -85,7 +86,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
             if path in iostore_dirs:
                 from iostore import Retoc,optimize_iostore
                 dest=session/'iostore-patches'/rel/'NeuroVRAM-patch' if session else None
-                row=optimize_iostore(path,dest,retoc=iostore_adapter or Retoc(retoc),cooked_tools=cooked_tools,
+                row=optimize_iostore(path,dest,retoc=iostore_adapter or Retoc(retoc,archive_key=archive_key),cooked_tools=cooked_tools,
                     version=ue_version,asset_filter=asset_filter,profile=profile,max_size=max_size,
                     progress=lambda msg:event(type='detail',message=msg),cancel=stopped,workers=workers,adaptive=adaptive,advanced=advanced,allow_cooked_bc1=allow_cooked_bc1)
                 report['iostore_jobs'].append(row)
@@ -170,9 +171,16 @@ def main():
     p.add_argument('--ue-version',help='exact Unreal version for cooked texture parser')
     p.add_argument('--retoc',help='trusted retoc executable; enables experimental IoStore processing')
     p.add_argument('--asset-filter',help='specific case-sensitive texture path/name filter for IoStore')
+    keys=p.add_mutually_exclusive_group()
+    keys.add_argument('--ask-aes',action='store_true',help='read AES-256 from terminal without echo')
+    keys.add_argument('--crypto-json',help='explicit Unreal Crypto.json primary key')
     a=p.parse_args()
     try:
-        report=run_game(a.source,a.output,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers,target_saved_bytes=a.target_saved_mib*1024**2)
+        from archive_key import ArchiveKey
+        import getpass
+        if a.ask_aes and not sys.stdin.isatty():raise ValueError('Interactive terminal required')
+        key=ArchiveKey(getpass.getpass('AES-256: ')) if a.ask_aes else ArchiveKey.project(a.crypto_json) if a.crypto_json else None
+        report=run_game(a.source,a.output,archive_key=key,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers,target_saved_bytes=a.target_saved_mib*1024**2)
     except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
     print(json.dumps(report,indent=2))
     return 2 if report['failed'] else 0

@@ -29,4 +29,27 @@ class GuiTests(unittest.TestCase):
             app._busy(True);self.assertEqual(str(app.start['state']),'disabled')
             app._busy(False);self.assertEqual(str(app.start['state']),'normal')
             self.assertGreater(app.winfo_width(),900)
+            app._cooked_settings()
+            app.update()
+            def widgets(parent):
+                for child in parent.winfo_children():
+                    yield child
+                    yield from widgets(child)
+            controls={w.winfo_name():w for w in widgets(app)}
+            field=controls['aes']
+            confirm=controls['confirm']
+            self.assertTrue(bool(field.cget('show')))
+            field.insert(0,'invalid')
+            self.assertTrue(confirm.instate(['disabled']))
+            field.delete(0,'end')
+            field.insert(0,os.urandom(32).hex())
+            self.assertTrue(confirm.instate(['disabled']))
+            controls['reveal'].invoke()
+            self.assertFalse(bool(field.cget('show')))
+            controls['reveal'].invoke()
+            self.assertTrue(bool(field.cget('show')))
+            controls['authorized'].invoke()
+            self.assertTrue(confirm.instate(['!disabled']))
+            confirm.invoke()
+            self.assertIsNotNone(app.archive_key)
         finally:app.destroy()

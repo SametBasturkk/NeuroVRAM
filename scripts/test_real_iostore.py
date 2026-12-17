@@ -35,6 +35,7 @@ def reflection():
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--retoc',required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--fixture-dir',type=Path,help='optional local copy of the pinned three files')
+    p.add_argument('--encrypted',action='store_true')
     a=p.parse_args();retoc=str(Path(a.retoc).resolve())
     with tempfile.TemporaryDirectory(prefix='nv-ue5-fixture-') as t:
         root=Path(t);legacy=root/'legacy';asset=legacy/'Worm/Content/Textures/T_Worm_D'
@@ -49,16 +50,27 @@ def main():
         subprocess.run([retoc,'to-zen',str(legacy),str(source/'pakchunk0.utoc'),'--version','UE5_0','--no-parallel'],check=True)
         jmap=root/'reflection.jmap';jmap.write_text(json.dumps(reflection()))
         subprocess.run([retoc,'gen-script-objects','--version','UE5_0',str(jmap),str(source/'global.utoc')],check=True)
+        key=None
+        if a.encrypted:
+            from encrypted_fixture import iostore
+            from archive_key import ArchiveKey
+            raw=os.urandom(32)
+            key=ArchiveKey(raw.hex())
+            for toc in source.glob('*.utoc'):iostore(toc,raw)
+            for invalid in (None,ArchiveKey(os.urandom(32).hex())):
+                try:Retoc(retoc,archive_key=invalid).verify(source/"pakchunk0.utoc")
+                except ValueError:pass
+                else:raise RuntimeError("invalid key accepted")
         before={p.name:digest(p) for p in source.iterdir()}
         reports={}
         for workers in (1,2):
             start=time.monotonic();initial=stats()
-            r=optimize_iostore(source,root/f'patch{workers}',retoc=Retoc(retoc),cooked_tools=CookedTools(bundled_cooked(),'5.0'),
+            r=optimize_iostore(source,root/f'patch{workers}',retoc=Retoc(retoc,archive_key=key),cooked_tools=CookedTools(bundled_cooked(),'5.0'),
                               version='5.0',asset_filter='T_Worm_D',profile='maximum',max_size=64,adaptive=True,workers=workers)
             if not r['verified'] or r['payload_saved_bytes']!=32768:raise RuntimeError('round-trip regression')
             if {p.name:digest(p) for p in source.iterdir()}!=before:raise RuntimeError('source changed')
             r.pop('source');r.pop('output');r['seconds']=round(time.monotonic()-start,3)
             r['cache']={k:v-initial[k] for k,v in stats().items()};reports[str(workers)]=r
         a.output.write_text(json.dumps({'source':URL,'license':'MIT','source_sha256':before,'source_preserved':True,
-                                       'fixture_only':True,'game_launch_tested':False,'gpu_vram_measured':False,'runs':reports},indent=2)+'\n')
+                                       'encrypted':a.encrypted,'fixture_only':True,'game_launch_tested':False,'gpu_vram_measured':False,'runs':reports},indent=2)+'\n')
 if __name__=='__main__':main()

@@ -221,3 +221,10 @@ BC7 mode 5 uses exact decoded RGBA only. UE5 fixture saved 262,116 bytes. No add
 - [x] Short regression: 21 tests. All 256 solid RGB values and rotated component fixture exact.
 - [x] Real replay: 31 BGRA8, six packed maps unchanged; five BC5 maps retained v0.18 savings (31,232 bytes).
 - [x] One large and two previously rejected normal maps also unchanged. Six UE5 IoStore cases and a new exact UE5 BGRA-to-BC7 cooked fixture (262,116 bytes saved) passed. No additional real-game savings verified.
+
+## v0.20
+
+- [x] CVTT SSE2 and portable BC7E candidates; all existing quality gates unchanged.
+- [x] Shared export class inventory, exact standard Texture2D retarget using an existing FName, atomic validation. Synthetic transaction and damaged sibling rejection.
+- [x] What Never Was: BC5 sample 86,656 B vs 31,232 B; 31 BGRA8 unchanged. 108 exports: 106 lightmaps, 2 shadowmaps, both packages no-op validated; preserved atlas metadata/layout. Actual shared mutation unverified.
+- [x] 51 targeted tests and six UE5 cases. No full game or GPU measurement.

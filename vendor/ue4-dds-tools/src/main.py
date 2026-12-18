@@ -54,6 +54,8 @@ def get_args():  # pragma: no cover
     parser.add_argument("--convert_to", default="tga", type=str,
                         help=("format for convert mode."
                               " tga, hdr, png, jpg, bmp, and DXGI formats (e.g. BC1_UNORM) are available."))
+    parser.add_argument("--neurovram_inventory", action="store_true", help="Internal: export texture class metadata")
+    parser.add_argument("--neurovram_shared", action="store_true", help="Internal: verified per-export retarget")
     parser.add_argument("--neurovram_bc4", action="store_true", help="Internal: retarget a channel-compatible texture to BC4")
     parser.add_argument("--neurovram_bc5", action="store_true", help="Internal: retarget a channel-compatible texture to BC5")
     parser.add_argument("--neurovram_bc7", action="store_true", help="Internal: exact raw to BC7")
@@ -206,6 +208,16 @@ def inject(folder, file, args, texture_file=None):
     if len(targets) > 1:
         raise RuntimeError("Conflicting retarget modes")
     retarget = bool(targets)
+    if args.neurovram_shared and (retarget or len(textures)<2 or ext!="dds" or args.force_uncompressed or args.no_mipmaps):
+        raise RuntimeError("Invalid shared retarget mode")
+    if args.neurovram_shared:
+        texture_exports=[e for e in asset.exports if e.is_texture()]
+        def snapshot(a):
+            return [(e.name,e.class_name,e.object.props if e.is_texture() else e.object.bin,
+                     (e.object.imported_width,e.object.imported_height,e.object.first_mip_to_serialize) if e.is_texture() else None)
+                    for e in a.exports]
+        original_snapshot=snapshot(asset)
+        original_names_shared=[(str(n),getattr(n,"hash",None)) for n in asset.name_list]
     if retarget:
         _, target, expected = targets[0]
     if retarget:
@@ -242,7 +254,7 @@ def inject(folder, file, args, texture_file=None):
 
     shared = len(textures) > 1 and not args.no_mipmaps and not args.force_uncompressed
     modified = False
-    for tex, src in zip(textures, src_files):
+    for index,(tex, src) in enumerate(zip(textures, src_files)):
         if tex.is_empty():
             print("Skipped an empty texture.")
             continue
@@ -304,7 +316,24 @@ def inject(folder, file, args, texture_file=None):
             if dds.header.dxgi_format != expected:
                 raise RuntimeError("Unexpected DDS target format")
             tex.neurovram_change_to_bc1(target)
-        tex.inject_dds(dds, logical_dimensions=retarget)
+        shared_retarget=False
+        if args.neurovram_shared:
+            # Keep logical atlas/texture extents and mip count unchanged.
+            if (texture_exports[index].class_name!="Texture2D" or
+                tex.first_mip_to_serialize!=0 or tex.has_uptnl or
+                (dds.header.width,dds.header.height)!=tex.get_max_size() or
+                len(dds.mipmap_size_list)!=len(tex.mipmaps)):
+                raise RuntimeError("Unsupported shared texture metadata")
+            supported={DXGI_FORMAT.BC1_UNORM:"PF_DXT1",DXGI_FORMAT.BC7_UNORM:"PF_BC7"}
+            shared_target=supported.get(dds.header.dxgi_format)
+            if shared_target is None or tex.dxgi_format==dds.header.dxgi_format:
+                raise RuntimeError("Unsupported shared format change")
+            old_imported=(tex.imported_width,tex.imported_height)
+            tex.neurovram_change_to_bc1(shared_target, shared=True)
+            shared_retarget=True
+        tex.inject_dds(dds, logical_dimensions=retarget or shared_retarget)
+        if shared_retarget:
+            tex.imported_width,tex.imported_height=old_imported
         if args.no_mipmaps:
             tex.remove_mipmaps()
 
@@ -314,6 +343,10 @@ def inject(folder, file, args, texture_file=None):
         asset.update_package_source(is_official=False)
     new_file = os.path.join(args.save_folder, file)
     asset.save(new_file, valid=unchanged)
+    if args.neurovram_shared:
+        check=Uasset(new_file, version=args.version)
+        if snapshot(check)!=original_snapshot or [(str(n),getattr(n,"hash",None)) for n in check.name_list]!=original_names_shared:
+            raise RuntimeError("Shared export metadata changed")
     if retarget:
         check = Uasset(new_file, version=args.version)
         names = [(str(n), getattr(n, "hash", None)) for n in check.name_list]
@@ -343,6 +376,13 @@ def export(folder, file, args, texture_file=None):
 
     textures = asset.get_texture_list()
     has_multi = len(textures) > 1
+    if args.neurovram_inventory:
+        import json
+        os.makedirs(new_dir,exist_ok=True)
+        classes=[e.class_name for e in asset.exports if e.is_texture()]
+        with open(os.path.join(new_dir,"neurovram-inventory.json"),"w",encoding="utf-8") as f:
+            json.dump([{"index":i,"class":c,"format":t.pixel_format if not t.is_empty() else None,
+                        "empty":t.is_empty(),"targets":[n for n in ("PF_DXT1","PF_BC7") if n in {str(v) for v in asset.name_list}]} for i,(c,t) in enumerate(zip(classes,textures))],f)
     if args.export_as != "dds":
         texconv = Texconv()
 

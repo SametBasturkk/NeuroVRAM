@@ -9,7 +9,7 @@ from PIL import Image
 from dds import RAW, SRGB, BLOCK, size, parse
 from quality import decode, measure, semantic_measure, alpha_kind, encode_bc1
 from advanced import encode, resize_opaque, residual_resize
-from cpu import encode_bcn, encode_hq, resample_hq
+from cpu import encode_bcn, encode_hq, resample_hq, encode_extra
 from io import BytesIO
 
 # These resources may carry non-texture-data semantics; never broaden them.
@@ -193,6 +193,16 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                         if ok:payload=hq
                         elif fmt in {71,72,77,78,80,83}:
                             mixed=mix_blocks(original,im,payload,hq,split_bc5=fmt==83)
+                            if mixed is not None:
+                                ok,top=evaluate(mixed)
+                                if ok:payload=mixed
+                if not ok and not classic and max(dim)<=2048 and x*y>=w*h*.75:
+                    extra=encode_extra(im,fmt)
+                    if extra is not None:
+                        ok,top=evaluate(extra)
+                        if ok:payload=extra
+                        elif fmt in {71,72,77,78,80,83}:
+                            mixed=mix_blocks(original,im,payload,extra,split_bc5=fmt==83)
                             if mixed is not None:
                                 ok,top=evaluate(mixed)
                                 if ok:payload=mixed

@@ -93,16 +93,24 @@ def candidate(src,limit):
         payload=encode(original)
         restored=decode(parse(src.build(i,fmt,[payload])))
         if original.tobytes()!=restored.tobytes():
-            from cpu import encode_hq
+            from cpu import encode_hq, encode_extra
             from coverage_opt import mix_blocks
-            hq=encode_hq(original,fmt)
-            if hq is None:return None
-            # Mix only full BC7 blocks and verify exact decoded RGBA.
             typed=parse(src.build(i,fmt,[payload]))
-            mixed=mix_blocks(typed,original,payload,hq)
-            payload=hq if mixed is None else mixed
-            restored=decode(parse(src.build(i,fmt,[payload])))
-            if original.tobytes()!=restored.tobytes():return None
+            for backend in (lambda:encode_hq(original,fmt),
+                            lambda:encode_extra(original,fmt,backend=1),
+                            lambda:encode_extra(original,fmt)):
+                alternative=backend()
+                if alternative is None:continue
+                mixed=mix_blocks(typed,original,payload,alternative)
+                # If all blocks prefer one source, use exact decoded check
+                # on the alternative. Keep previous best when it fails.
+                trial=alternative if mixed is None else mixed
+                check=decode(parse(src.build(i,fmt,[trial])))
+                if original.tobytes()==check.tobytes():
+                    payload,restored=trial,check
+                    break
+                if mixed is not None:payload=mixed
+            else:return None
         if i==0:score=measure(original,restored,exact_alpha=True)
         levels.append(payload)
     return src.build(fmt=fmt,levels=levels),score

@@ -106,3 +106,22 @@ def resample_hq(image,dimensions,srgb=False,*,filter_id=5):
     if fn(a.ctypes.data,w,h,out.ctypes.data,x,y,int(srgb),filter_id):
         raise ValueError('stb resampler failed')
     return Image.fromarray(out)
+
+
+def encode_extra(image,fmt,*,backend=0):
+    """CVTT SIMD (0) and portable BC7E (1), optional bundled backends."""
+    if _hq is None or not hasattr(_hq,'nv_encode_extra'):return None
+    from dds import size
+    fmt={72:71,78:77,99:98}.get(fmt,fmt)
+    if fmt not in {71,77,80,83,98} or (backend==1 and fmt!=98):return None
+    if fmt==71 and image.getchannel('A').getextrema()!=(255,255):return None
+    w,h=image.size
+    if max(w,h)>2048:return None
+    a=np.ascontiguousarray(np.asarray(image.convert('RGBA'),dtype=np.uint8))
+    out=np.empty(size(w,h,fmt),dtype=np.uint8)
+    fn=_hq.nv_encode_extra
+    fn.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_void_p,ctypes.c_size_t]
+    fn.restype=ctypes.c_int
+    if fn(a.ctypes.data,w,h,fmt,backend,out.ctypes.data,out.nbytes):
+        raise ValueError('extra BCn encoder failed')
+    return out.tobytes()

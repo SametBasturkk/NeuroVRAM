@@ -32,3 +32,15 @@ class Encoder(unittest.TestCase):
                 self.assertEqual(scaled.getchannel('A').getextrema(),(137,137))
                 self.assertLessEqual(max(abs(a-b) for a,b in zip(scaled.getpixel((5,3)),image.getpixel((0,0)))),1)
         self.assertEqual(residual_resize(image,(11,7)).getpixel((5,3)),image.getpixel((0,0)))
+
+    @unittest.skipUnless(cpu._hq is not None and hasattr(cpu._hq,'nv_encode_extra'),'CVTT/BC7E not built')
+    def test_extra_partial_blocks_and_threads(self):
+        image=Image.new('RGBA',(13,9),(255,0,0,255))
+        for fmt,backend in [(71,0),(77,0),(80,0),(83,0),(98,0),(98,1)]:
+            src=parse(raw_fixture(13,9,fmt=87,mips=1))
+            with ThreadPoolExecutor(4) as pool:
+                outputs=list(pool.map(lambda _:cpu.encode_extra(image,fmt,backend=backend),range(4)))
+            self.assertTrue(all(x==outputs[0] for x in outputs))
+            restored=decode(parse(src.build(fmt=fmt,levels=[outputs[0]])))
+            self.assertEqual(restored.size,image.size)
+            self.assertGreaterEqual(restored.getchannel('R').getextrema()[0],250)

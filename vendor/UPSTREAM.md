@@ -48,3 +48,6 @@ v0.17 adds guarded BGRA8 to BC7 retargeting.
 
 - stb_image_resize2 v2.51, MIT alternative, https://github.com/nothings/stb_image_resize/tree/a4f303e34a92d1410d510cbe85a1781ce4b8c9fd (unmodified header; source includes license).
 - Filter options reviewed in Microsoft DirectXTex, NVIDIA Texture Tools and AMD Compressonator docs; separate Pillow and stb implementations.
+
+- ConvectionKernels (MIT, including DirectXTex portions), https://github.com/elasota/ConvectionKernels/tree/350416daa4e98f1c17ffc273b134d0120a2ef230 (unmodified selected single-file build sources).
+- Basis Universal BC7E scalar (Apache-2.0), https://github.com/BinomialLLC/basis_universal/tree/c9891ef68870d5e9e46b4ba73a9d7be960e2a019 (unmodified standalone encoder pair).

@@ -40,7 +40,7 @@ def revision():
     import numpy,PIL
     h=hashlib.sha256(f'cache-v1|{platform.machine()}|{numpy.__version__}|{PIL.__version__}'.encode())
     h.update(os.environ.get("NEUROVRAM_NATIVE","").encode())
-    for name in ('diskcache.py','neurovram.py','quality.py','dds.py','advanced.py','coverage_opt.py','bc7.py','universal.py','multi_dds.py','cooked.py','cpu.py'):
+    for name in ('diskcache.py','neurovram.py','quality.py','dds.py','advanced.py','coverage_opt.py','bc7.py','universal.py','multi_dds.py','shared_cooked.py','cooked.py','cpu.py'):
         p=ROOT/name
         if p.exists():h.update(p.read_bytes())
     for native in (ROOT/'bin/libneurovram_cpu.so',ROOT/'build/native/libneurovram_cpu.so',ROOT/'native/cpu.c',ROOT/'bin/libneurovram_encoder.so',ROOT/'build/native/libneurovram_encoder.so'):

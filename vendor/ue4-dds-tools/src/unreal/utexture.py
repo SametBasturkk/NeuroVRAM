@@ -480,12 +480,12 @@ class Utexture:
         self.__update_format()
         self.uasset.update_name_list(self.pixel_format_name_id, pixel_format)
 
-    def neurovram_change_to_bc1(self, target="PF_DXT1"):
+    def neurovram_change_to_bc1(self, target="PF_DXT1", *, shared=False):
         """Retarget only the platform format FName; never rename shared names."""
         from .import_export import UassetName
         asset = self.uasset
         if (asset.is_ucas or asset.version < "4.16" or
-                len(asset.exports) != 1 or asset.get_main_class_name() != "Texture2D" or
+                (not shared and (len(asset.exports) != 1 or asset.get_main_class_name() != "Texture2D")) or
                 not self.is_2d() or self.is_light_map or self.has_uptnl or
                 (self.pixel_format, target) not in {("PF_DXT5","PF_DXT1"),("PF_BC7","PF_DXT1"),("PF_B8G8R8A8","PF_DXT1"),("PF_B8G8R8A8","PF_BC7"),("PF_B8G8R8A8","PF_DXT5"),("PF_B8G8R8A8","PF_BC4"),("PF_B8G8R8A8","PF_BC5"),("PF_BC5","PF_BC4"),("PF_DXT5","PF_BC4"),("PF_BC7","PF_BC4")} or
                 not 0 <= self.pixel_format_name_id < len(asset.name_list) or
@@ -494,6 +494,8 @@ class Utexture:
         matches = [i for i, name in enumerate(asset.name_list) if str(name) == target]
         if len(matches) > 1:
             raise RuntimeError("Ambiguous BC1 name")
+        if shared and not matches:
+            raise RuntimeError("Shared retarget requires existing format name")
         if matches:
             index = matches[0]
         else:

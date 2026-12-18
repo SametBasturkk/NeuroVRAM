@@ -31,7 +31,7 @@ class CookedTools:
             h.update(p.relative_to(self.script.parent).as_posix().encode());h.update(p.read_bytes())
         self.cache_identity=h.hexdigest()
 
-    def run(self,asset,mode,output,texture=None,convert_bc1=False,convert_bc3=False,channel_target=None):
+    def run(self,asset,mode,output,texture=None,convert_bc1=False,convert_bc3=False,channel_target=None,inventory=False,shared=False):
         args=[sys.executable,str(self.script),str(asset)]
         if texture:args.append(str(texture))
         args+=['--mode='+mode,'--version='+self.version,'--save_folder='+str(output)]
@@ -39,6 +39,8 @@ class CookedTools:
         if convert_bc3:args+=['--neurovram_bc3']
         if channel_target==98:args+=['--neurovram_bc7']
         if channel_target in {80,83}:args+=['--neurovram_bc4' if channel_target==80 else '--neurovram_bc5']
+        if inventory:args+=["--neurovram_inventory"]
+        if shared:args+=["--neurovram_shared"]
         if mode=='export':args+=['--export_as=dds','--skip_non_texture']
         # Run only on temporary copies, cap single files, capture errors.
         wrapper="import os,resource,sys; n=int(sys.argv[1]); resource.setrlimit(resource.RLIMIT_FSIZE,(n,n)); os.execv(sys.argv[2],sys.argv[2:])"
@@ -99,15 +101,8 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
             row={'file':name,'reason':'multiple texture exports unsupported','exports':len(exported),
                  'inventory':export_inventory(exported)}
             if advanced and adaptive and profile=='maximum' and isinstance(tools,CookedTools):
-                # Serializer valid mode saves to a separate directory and
-                # byte-compares the generated package and its sidecars.
-                try:
-                    check()
-                    tools.validate(asset,original)
-                    row['unchanged_roundtrip']=True
-                except InterruptedError:raise
-                except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
-                    row['unchanged_roundtrip']=False
+                from shared_cooked import process_shared
+                return process_shared(name,files,tools,asset,export,edit,verify,exported,row,check,allow_cooked_bc1)
             return None,row
         raw=exported[0].read_bytes()
         previous=parse_resource(raw)

@@ -9,16 +9,16 @@ from dds import parse, size, RAW, SRGB, BLOCK
 from quality import decode, encode_bc1, encode_bc3, encode_bc4, encode_bc5
 from cpu import encode_bcn
 
-def resize_opaque(image, dimensions, srgb=False):
+def resize_opaque(image, dimensions, srgb=False, *, resample=Image.Resampling.LANCZOS):
     if image.size == dimensions: return image
     if not srgb:
-        return image.resize(dimensions,Image.Resampling.LANCZOS)
+        return image.resize(dimensions,resample)
     # Resample color in linear light; alpha is known opaque.
     channels=[]
     for channel in ('R','G','B'):
         x=np.asarray(image.getchannel(channel),dtype=np.float32)/255
         x=np.where(x<=.04045,x/12.92,((x+.055)/1.055)**2.4)
-        x=np.asarray(Image.fromarray(x).resize(dimensions,Image.Resampling.LANCZOS))
+        x=np.asarray(Image.fromarray(x).resize(dimensions,resample))
         x=np.clip(x,0,1)
         y=np.where(x<=.0031308,x*12.92,1.055*x**(1/2.4)-.055)
         channels.append(Image.fromarray(np.rint(y*255).astype(np.uint8)))
@@ -178,3 +178,22 @@ def refine_bc1(image,baseline):
                 blocks[take,k+1]=(c[take]>>8).astype(np.uint8)
             blocks[take,4:]=packed.astype('<u4').view(np.uint8).reshape(-1,4)[take]
     return output.tobytes()
+
+
+def residual_resize(image, dimensions):
+    """One bounded reconstruction correction in linear UNORM channels.
+
+    The acceptance stage still measures decoded BC blocks, including alpha.
+    Intended for normal/packed data, not sRGB or HDR.
+    """
+    if image.getchannel('A').getextrema()[0]!=image.getchannel('A').getextrema()[1]:
+        raise ValueError('residual resize requires constant alpha')
+    channels=[]
+    for ch in 'RGB':
+        source=np.asarray(image.getchannel(ch),dtype=np.float32)
+        low=Image.fromarray(source).resize(dimensions,Image.Resampling.LANCZOS)
+        reconstructed=np.asarray(low.resize(image.size,Image.Resampling.BILINEAR))
+        residual=Image.fromarray(source-reconstructed).resize(dimensions,Image.Resampling.BILINEAR)
+        corrected=np.asarray(low)+np.asarray(residual)
+        channels.append(Image.fromarray(np.rint(np.clip(corrected,0,255)).astype(np.uint8)))
+    return Image.merge('RGBA',(*channels,Image.new('L',dimensions,image.getchannel('A').getextrema()[0])))

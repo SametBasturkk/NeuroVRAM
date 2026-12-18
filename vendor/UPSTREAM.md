@@ -45,3 +45,6 @@ v0.17 adds guarded BGRA8 to BC7 retargeting.
 
 - rgbcx and bc7enc: Richard Geldreich, MIT alternative, https://github.com/richgel999/bc7enc_rdo/tree/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0 (unmodified selected sources, smaller tables).
 - Reviewed BC7E (Apache-2.0), CUE4Parse (Apache-2.0), KTexComp (MIT). ISPC/.NET unavailable; no code from those three is bundled.
+
+- stb_image_resize2 v2.51, MIT alternative, https://github.com/nothings/stb_image_resize/tree/a4f303e34a92d1410d510cbe85a1781ce4b8c9fd (unmodified header; source includes license).
+- Filter options reviewed in Microsoft DirectXTex, NVIDIA Texture Tools and AMD Compressonator docs; separate Pillow and stb implementations.

@@ -213,3 +213,11 @@ BC7 mode 5 uses exact decoded RGBA only. UE5 fixture saved 262,116 bytes. No add
 - [x] Review 108 shared exports: 53 BC1, 53 BC3, 1 R8, 1 BGRA8. None passed existing atlas mip preflight. Preserve.
 - [x] Short regressions and six UE5 round trips.
 - [ ] BC7E ISPC, CUE4Parse shader/channel proof, KTexComp BC6H: toolchains unavailable. Preserve HDR and unproven channels.
+
+## v0.19
+
+- [x] stb SIMD Mitchell/Catmull-Rom, RGB-independent alternative filters and bounded residual correction.
+- [x] BC7 exact solid RGB endpoints and per-block channel rotations.
+- [x] Short regression: 21 tests. All 256 solid RGB values and rotated component fixture exact.
+- [x] Real replay: 31 BGRA8, six packed maps unchanged; five BC5 maps retained v0.18 savings (31,232 bytes).
+- [x] One large and two previously rejected normal maps also unchanged. Six UE5 IoStore cases and a new exact UE5 BGRA-to-BC7 cooked fixture (262,116 bytes saved) passed. No additional real-game savings verified.

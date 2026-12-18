@@ -8,8 +8,8 @@ import numpy as np
 from PIL import Image
 from dds import RAW, SRGB, BLOCK, size, parse
 from quality import decode, measure, semantic_measure, alpha_kind, encode_bc1
-from advanced import encode, resize_opaque
-from cpu import encode_bcn, encode_hq
+from advanced import encode, resize_opaque, residual_resize
+from cpu import encode_bcn, encode_hq, resample_hq
 from io import BytesIO
 
 # These resources may carry non-texture-data semantics; never broaden them.
@@ -196,6 +196,40 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                             if mixed is not None:
                                 ok,top=evaluate(mixed)
                                 if ok:payload=mixed
+                # Try additional filters for difficult detail. Keep alpha
+                # and all existing metrics; cap work on large surfaces.
+                if not ok and not classic and alpha.getextrema()[0]==alpha.getextrema()[1] and max(dim)<=2048 and x*y>=w*h*.75:
+                    for kernel in (Image.Resampling.BICUBIC,Image.Resampling.BOX,Image.Resampling.BILINEAR,"mitchell","catmullrom"):
+                        # Filter RGB independently for constant non-opaque alpha.
+                        base=reference_mip
+                        if alpha.getextrema()!=(255,255):
+                            base=reference_mip.copy()
+                            base.putalpha(255)
+                        if isinstance(kernel,str):
+                            filtered=resample_hq(base,dim,fmt in SRGB and kind=='generic',filter_id=5 if kernel=='mitchell' else 4)
+                            if filtered is None:continue
+                        else:
+                            filtered=resize_opaque(base,dim,fmt in SRGB and kind=='generic',resample=kernel)
+                        if alpha.getextrema()!=(255,255):
+                            filtered.putalpha(alpha.getextrema()[0])
+                        candidate=_encode(filtered,fmt)
+                        ok,top=evaluate(candidate)
+                        if not ok:
+                            hq=encode_hq(filtered,fmt)
+                            if hq is not None:
+                                ok,top=evaluate(hq)
+                                if ok:candidate=hq
+                        if ok:
+                            payload=candidate
+                            break
+                if not ok and not classic and kind in {'normal','packed'} and fmt not in SRGB and max(reference_mip.size)<=2048 and x*y>=w*h*.75 and alpha.getextrema()[0]==alpha.getextrema()[1]:
+                    filtered=residual_resize(reference_mip,dim)
+                    for candidate in (_encode(filtered,fmt),encode_hq(filtered,fmt)):
+                        if candidate is None:continue
+                        ok,top=evaluate(candidate)
+                        if ok:
+                            payload=candidate
+                            break
                 if not ok:break
                 if m==0:top_score=top
                 payloads.append(payload)

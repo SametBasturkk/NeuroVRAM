@@ -20,3 +20,15 @@ class Encoder(unittest.TestCase):
             self.assertGreaterEqual(restored.getchannel('R').getextrema()[0],254)
         image.putalpha(128)
         self.assertIsNone(cpu.encode_hq(image,71))
+
+    @unittest.skipUnless(cpu._hq is not None and hasattr(cpu._hq,'nv_resample'),'stb not built')
+    def test_resample_constant_and_residual(self):
+        from advanced import residual_resize
+        image=Image.new('RGBA',(17,13),(73,129,211,137))
+        for srgb in (False,True):
+            for f in (4,5):
+                scaled=cpu.resample_hq(image,(11,7),srgb,filter_id=f)
+                self.assertEqual(scaled.size,(11,7))
+                self.assertEqual(scaled.getchannel('A').getextrema(),(137,137))
+                self.assertLessEqual(max(abs(a-b) for a,b in zip(scaled.getpixel((5,3)),image.getpixel((0,0)))),1)
+        self.assertEqual(residual_resize(image,(11,7)).getpixel((5,3)),image.getpixel((0,0)))

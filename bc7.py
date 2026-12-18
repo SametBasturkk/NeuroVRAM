@@ -1,7 +1,25 @@
-"""CPU BC7 mode 5. Independent color and alpha selectors, no rotation."""
+"""CPU BC7 mode 5. Independent color/alpha selectors and per-block channel rotation."""
 import numpy as np
 from dds import RAW, SRGB, parse, size
 from quality import decode, measure
+
+
+def _solid_table():
+    values=np.arange(128)
+    expanded=(values<<1)|(values>>6)
+    decoded=(43*expanded[:,None]+21*expanded[None,:]+32)>>6
+    # Prefer nearby endpoints to avoid gratuitous endpoint swings.
+    table=np.zeros((256,2),np.int32)
+    distance=np.full(256,256)
+    for a in range(128):
+        for b in range(128):
+            v=decoded[a,b]
+            if abs(a-b)<distance[v]:
+                distance[v]=abs(a-b)
+                table[v]=(a,b)
+    return table
+
+_SOLID=_solid_table()
 
 
 def _fit(samples,bits):
@@ -14,29 +32,52 @@ def _fit(samples,bits):
         value=((64-weight)*expand(lo)+weight*expand(hi)+32)>>6
         errors.append(np.square(samples-value[:,None,:]).sum(axis=2))
     idx=np.argmin(errors,axis=0).astype(np.uint64)
+    if bits==7:
+        solid=(samples==samples[:,:1,:]).all(axis=(1,2))
+        endpoints=_SOLID[samples[solid,0]]
+        lo[solid]=endpoints[:,:,0]
+        hi[solid]=endpoints[:,:,1]
+        idx[solid]=1
     # Each stream omits the high bit of texel zero.
     flip=idx[:,0]>=2
     idx[flip]=3-idx[flip]
     lo[flip],hi[flip]=hi[flip],lo[flip]
     selectors=np.bitwise_or.reduce(idx<<(2*np.arange(16,dtype=np.uint64)),axis=1)
-    return lo.astype(np.uint64),hi.astype(np.uint64),(selectors>>1)|(selectors&1)
+    weights=np.array([0,21,43,64])[idx][:,:,None]
+    prediction=((64-weights)*expand(lo)[:,None,:]+weights*expand(hi)[:,None,:]+32)>>6
+    error=np.square(samples-prediction).sum(axis=(1,2))
+    return lo.astype(np.uint64),hi.astype(np.uint64),(selectors>>1)|(selectors&1),error
 
 
-def encode(image):
+def encode(image, *, rotations=True):
     w,h=image.size
     out=bytearray()
     for y in range(0,h,16):
         a=np.asarray(image.crop((0,y,w,min(h,y+16))).convert('RGBA'),dtype=np.int32)
         a=np.pad(a,((0,-len(a)%4),(0,-w%4),(0,0)),mode='edge')
         blocks=a.reshape(len(a)//4,4,-1,4,4).transpose(0,2,1,3,4).reshape(-1,16,4)
-        c,d,i=_fit(blocks[:,:,:3],7)
-        u,v,j=_fit(blocks[:,:,3:],8)
+        best=np.full(len(blocks),np.iinfo(np.int64).max)
         words=np.zeros((len(blocks),2),dtype='<u8')
-        words[:,0]=32
-        for k in range(3):
-            words[:,0]|=(c[:,k]|(d[:,k]<<7))<<(8+14*k)
-        words[:,0]|=(u[:,0]<<50)|(v[:,0]<<58)
-        words[:,1]=(v[:,0]>>6)|(i<<2)|(j<<33)
+        for rotation in range(4 if rotations else 1):
+            # BC7 swaps alpha with R/G/B after interpolation.
+            channels=[0,1,2,3]
+            if rotation:
+                channels[rotation-1],channels[3]=channels[3],channels[rotation-1]
+            p=blocks[:,:,channels]
+            c,d,i,e=_fit(p[:,:,:3],7)
+            u,v,j,f=_fit(p[:,:,3:],8)
+            score=e+f
+            use=score<best
+            if not use.any():continue
+            candidate=np.zeros_like(words)
+            candidate[:,0]=32|(rotation<<6)
+            for k in range(3):
+                candidate[:,0]|=(c[:,k]|(d[:,k]<<7))<<(8+14*k)
+            candidate[:,0]|=(u[:,0]<<50)|(v[:,0]<<58)
+            candidate[:,1]=(v[:,0]>>6)|(i<<2)|(j<<33)
+            words[use]=candidate[use]
+            best[use]=score[use]
+            if not best.any():break
         out.extend(words.tobytes())
     return bytes(out)
 

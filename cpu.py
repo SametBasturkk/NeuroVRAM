@@ -89,3 +89,20 @@ def encode_hq(image,fmt):
     if _hq.nv_encode_hq(a.ctypes.data,w,h,fmt,out.ctypes.data,out.nbytes):
         raise ValueError('HQ BCn encode failed')
     return out.tobytes()
+
+
+def resample_hq(image,dimensions,srgb=False,*,filter_id=5):
+    """stb Mitchell or Catmull-Rom candidate, independently filtered alpha."""
+    if _hq is None or not hasattr(_hq,'nv_resample'):return None
+    from PIL import Image
+    w,h=image.size
+    x,y=dimensions
+    if not (1<=x<=w<=8192 and 1<=y<=h<=8192):raise ValueError('invalid resampling extent')
+    a=np.ascontiguousarray(np.asarray(image.convert('RGBA'),dtype=np.uint8))
+    out=np.empty((y,x,4),dtype=np.uint8)
+    fn=_hq.nv_resample
+    fn.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int]
+    fn.restype=ctypes.c_int
+    if fn(a.ctypes.data,w,h,out.ctypes.data,x,y,int(srgb),filter_id):
+        raise ValueError('stb resampler failed')
+    return Image.fromarray(out)

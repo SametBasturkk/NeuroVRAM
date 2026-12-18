@@ -31,7 +31,18 @@ def write_csv(path,columns,rows):
 
 
 def compare(reference,current,out):
-    before,old=read_run(reference)
+    if (reference/'groups.csv').exists():
+        before=json.loads((reference/'current.json').read_text())
+        if before['sha256_before']!=before['sha256_after'] or not before['profiles']['maximum']['overlay_verified']:
+            raise ValueError('unverified reference')
+        old={}
+        with (reference/'groups.csv').open(newline='') as stream:
+            for r in csv.DictReader(stream):
+                if r['asset'] in old:raise ValueError('duplicate reference asset')
+                old[r['asset']]=dict(decision=r['decision'],before_bytes=int(r['before_bytes']) if r['before_bytes'] else None,
+                                     saved_bytes=int(r['saved_bytes']) if r['saved_bytes'] else None)
+    else:
+        before,old=read_run(reference)
     after,new=read_run(current)
     if old.keys()!=new.keys() or before['sha256_before']!=after['sha256_before']:
         raise ValueError('different groups or archives')

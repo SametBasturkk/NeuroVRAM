@@ -1,0 +1,20 @@
+{
+  "original_sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "source_preserved": true,
+  "groups": [
+    {
+      "asset": "WhatNeverWas/Content/Maps/Attic5_BuiltData.uasset",
+      "exports": 61,
+      "dds_exact": true,
+      "sidecars_preserved": true,
+      "package_byte_exact": true
+    },
+    {
+      "asset": "WhatNeverWas/Content/Maps/MainMenu_BuiltData.uasset",
+      "exports": 47,
+      "dds_exact": true,
+      "sidecars_preserved": true,
+      "package_byte_exact": true
+    }
+  ]
+}

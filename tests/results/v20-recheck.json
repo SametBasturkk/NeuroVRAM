@@ -1,0 +1,47 @@
+{
+  "version": "0.20.0",
+  "source_sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "normal_sample": {
+    "attempted": 5,
+    "changed": 3,
+    "v19_saved_bytes": 31232,
+    "v20_saved_bytes": 86656,
+    "verified": true,
+    "results": [
+      {
+        "asset": "WhatNeverWas/Content/Attic/Props/Hand/ArmShirtTest_normals.uasset",
+        "saved_bytes": 21504,
+        "ssim": 0.9987270062507984,
+        "psnr_db": 52.48072172731115
+      },
+      {
+        "asset": "WhatNeverWas/Content/Attic/Props/Table/TableNORMALS.uasset",
+        "saved_bytes": 43648,
+        "ssim": 0.9985801460473643,
+        "psnr_db": 44.39640434324984
+      },
+      {
+        "asset": "WhatNeverWas/Content/Attic/Props/TapeRecorder/TapeRecorderNormals.uasset",
+        "saved_bytes": 21504,
+        "ssim": 0.9983312742090978,
+        "psnr_db": 49.20200568635052
+      }
+    ]
+  },
+  "bgra_sample": {
+    "attempted": 31,
+    "changed": 0
+  },
+  "shared_sample": {
+    "exports": 108,
+    "lightmaps": 106,
+    "shadowmaps": 2,
+    "changed": 0,
+    "no_op_byte_exact": true
+  },
+  "regression_tests": 53,
+  "ue5_iostore_cases": 6,
+  "package_sha256": "5a4b4d7f59bb4654ad9217f878de2a5960d29cbeed656abf6e75acd5b2dbaa27",
+  "actual_vram_measured": false,
+  "game_launch_tested": false
+}

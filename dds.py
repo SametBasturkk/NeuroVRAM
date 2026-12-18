@@ -67,7 +67,7 @@ class DDS:
         struct.pack_into('<I',header,8,flags)
         struct.pack_into('<I',header,108,caps)
         if fmt!=self.fmt:
-            if not (fmt in (71,72) and self.fmt in COLOR or fmt in (77,78) and self.fmt in RAW or fmt in (80,83) and self.fmt in {28,87,83} or fmt==80 and self.fmt in {77,98}):
+            if not ((self.fmt,fmt) in {(28,98),(87,98),(29,99),(91,99)} or fmt in (71,72) and self.fmt in COLOR or fmt in (77,78) and self.fmt in RAW or fmt in (80,83) and self.fmt in {28,87,83} or fmt==80 and self.fmt in {77,98}):
                 raise ValueError('unsupported format conversion')
             if self.dx10:
                 struct.pack_into('<I',header,128,fmt)

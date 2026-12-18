@@ -56,6 +56,7 @@ def get_args():  # pragma: no cover
                               " tga, hdr, png, jpg, bmp, and DXGI formats (e.g. BC1_UNORM) are available."))
     parser.add_argument("--neurovram_bc4", action="store_true", help="Internal: retarget a channel-compatible texture to BC4")
     parser.add_argument("--neurovram_bc5", action="store_true", help="Internal: retarget a channel-compatible texture to BC5")
+    parser.add_argument("--neurovram_bc7", action="store_true", help="Internal: exact raw to BC7")
     parser.add_argument("--neurovram_bc3", action="store_true", help="Internal: retarget raw legacy Texture2D to BC3")
     parser.add_argument("--neurovram_bc1", action="store_true", help="Internal: retarget a legacy Texture2D to BC1")
     parser.add_argument("--no_mipmaps", action="store_true",
@@ -198,6 +199,7 @@ def inject(folder, file, args, texture_file=None):
     textures = asset.get_texture_list()
     targets = [(flag, name, fmt) for flag, name, fmt in (
         (args.neurovram_bc1, "PF_DXT1", DXGI_FORMAT.BC1_UNORM),
+        (args.neurovram_bc7, "PF_BC7", DXGI_FORMAT.BC7_UNORM),
         (args.neurovram_bc3, "PF_DXT5", DXGI_FORMAT.BC3_UNORM),
         (args.neurovram_bc4, "PF_BC4", DXGI_FORMAT.BC4_UNORM),
         (args.neurovram_bc5, "PF_BC5", DXGI_FORMAT.BC5_UNORM)) if flag]

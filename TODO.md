@@ -192,3 +192,11 @@ checks, exact serializer/archive round trip and original integrity checks.
 - [x] Verify array/cube payload order through independent vendored DDS reader.
 - [ ] Real cooked UE array/cube fixture and virtual texture tile/page-table
       optimizer (no unsafe write enabled for unrecognized virtual data).
+## v0.17 targeted work
+
+- [x] CPU BC7 mode 5 and independent alpha indices
+- [x] Maximum Coverage DDS and cooked validation
+- [x] Audit 108 shared exports and replay remaining BGRA8 textures
+- [x] Targeted regression tests and package
+
+BC7 mode 5 uses exact decoded RGBA only. UE5 fixture saved 262,116 bytes. No additional savings on 31 remaining BGRA8 or 108 shared exports.

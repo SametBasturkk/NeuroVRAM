@@ -41,3 +41,4 @@ Cargo build requires access to Cargo registries. No upstream git fetch needed. A
 Both CLI readers accept --aes-stdin for a 64-character hex key. Repak also checks encrypted index alignment and SHA-1 before parsing. Dependency versions and upstream notices are unchanged.
 
 NeuroVRAM shared export patch: preserve unchanged DDS objects and empty slots. Use scripts/audit_exports.py --probe for isolated round-trip tests. See docs/shared-probe.json.
+v0.17 adds guarded BGRA8 to BC7 retargeting.

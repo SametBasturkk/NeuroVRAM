@@ -37,6 +37,7 @@ class CookedTools:
         args+=['--mode='+mode,'--version='+self.version,'--save_folder='+str(output)]
         if convert_bc1:args+=['--neurovram_bc1']
         if convert_bc3:args+=['--neurovram_bc3']
+        if channel_target==98:args+=['--neurovram_bc7']
         if channel_target in {80,83}:args+=['--neurovram_bc4' if channel_target==80 else '--neurovram_bc5']
         if mode=='export':args+=['--export_as=dds','--skip_non_texture']
         # Run only on temporary copies, cap single files, capture errors.
@@ -162,13 +163,13 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 if fallbacks:row['reason']='no safe mip candidate preserves original sidecar set'
                 return None,row
             if converted and (not eligible or (previous.fmt,updated.fmt) not in
-                              {(77,71),(78,72),(98,71),(99,72),(87,71),(87,77),(91,72),(91,78),(28,71),(28,77),(29,72),(29,78),(28,80),(28,83),(87,80),(87,83),(83,80),(77,80),(98,80)}):
+                              {(87,98),(77,71),(78,72),(98,71),(99,72),(87,71),(87,77),(91,72),(91,78),(28,71),(28,77),(29,72),(29,78),(28,80),(28,83),(87,80),(87,83),(83,80),(77,80),(98,80)}):
                 raise ValueError('unsupported cooked format change')
             if not validated:
                 tools.validate(asset,original);check();validated=True
             optimized.write_bytes(new)
             try:
-                if converted and updated.fmt in {80,83}:tools.inject_channels(asset,optimized,edit,updated.fmt)
+                if converted and updated.fmt in {80,83,98}:tools.inject_channels(asset,optimized,edit,updated.fmt)
                 elif converted and updated.fmt in {77,78}:tools.inject_bc3(asset,optimized,edit)
                 elif converted:tools.inject_bc1(asset,optimized,edit)
                 else:tools.inject(asset,optimized,edit)

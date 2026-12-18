@@ -72,6 +72,11 @@ def refine(data, name, row, allow_bc1, target, max_drop, classic=False):
                 dst = parse(blob, view=True)
                 if all(decode(src,i).tobytes()==decode(dst,i).tobytes() for i in range(len(src.levels))):
                     return accept(blob, score, 'exact-rgba', 0)
+    if allow_bc1 and src.fmt in RAW and semantic(name,src.fmt) in ('UI','generic','color','opacity'):
+        from bc7 import candidate
+        exact=candidate(src,src.payload_bytes)
+        if exact:return accept(*exact,'bc7-exact',0)
+    if kind is None:
         return data, row
     if src.fmt in RAW and kind == 'generic' and max(src.width,src.height)>target:
         # Preserve format, compare all authored mips, including unknown BGRA8.

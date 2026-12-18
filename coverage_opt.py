@@ -109,7 +109,8 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
         w,h=original.dimensions(i)
         if max(w,h)<=max_size:break
         ratios=(.5,.625,.75,.875,.9375,.96875) if i==0 else (.75,.875)
-        if not classic and i==0:ratios+=(.8125,.90625)
+        if classic is not True and i==0:ratios+=(.8125,.90625)
+        if not classic and i==0:ratios+=(.5625,.6875,.84375,.984375)
         for ratio in ratios:
             x,y=max(4,round(w*ratio)),max(4,round(h*ratio))
             if x>w or y>h or (x,y)==(w,h):continue
@@ -119,7 +120,9 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
     # Preserve one axis for directional detail. Keep the entire authored
     # chain and use block-aligned extents on the reduced axis.
     w,h=original.dimensions(0)
-    for ratio in (() if classic else (.625,.75,.875,.9375)):
+    axes=() if classic is True else (.625,.75,.875,.9375)
+    if not classic:axes+=(.5,.6875,.8125,.96875)
+    for ratio in axes:
         for x,y in ((max(4,round(w*ratio/4)*4),h),(w,max(4,round(h*ratio/4)*4))):
             count=len(original.levels)
             if x>w or y>h or (x,y)==(w,h) or count>max(x,y).bit_length():continue
@@ -153,7 +156,7 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                 def evaluate(p):
                     restored=decode(parse(original.build(fmt=fmt,levels=[p],dimensions=dim)))
                     local=_strict(reference_mip,restored,kind,profile)
-                    top=check_top(restored,i) if m==0 and local is not None else None
+                    top=(local if i==0 else check_top(restored,i)) if m==0 and local is not None else None
                     return local is not None and (m!=0 or top is not None),top
                 ok,top=evaluate(payload)
                 if not ok:
@@ -161,6 +164,12 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                     if alternate is not None:
                         ok,top=evaluate(alternate)
                         if ok:payload=alternate
+                        elif (not classic and alternate!=payload and max(dim)<=1024
+                              and min(dim)>=8 and x*y>=w*h*.75 and alpha.getextrema()==(255,255)):
+                            mixed=mix_blocks(original,im,payload,alternate)
+                            if mixed is not None:
+                                ok,top=evaluate(mixed)
+                                if ok:payload=mixed
                 if not ok:break
                 if m==0:top_score=top
                 payloads.append(payload)
@@ -247,3 +256,27 @@ def exact_raw(original,name,current_bytes,*,bounded=False):
         if len(payloads)==len(original.levels):
             return original.build(fmt=target,levels=payloads),top
     return None
+
+
+def mix_blocks(original, image, first, second):
+    """Select whole BC blocks by decoded error, never interpolate bitstreams.
+
+    Bound temporary pixel differences to 64 rows. The final selection must
+    still pass all quality gates against the authored texture.
+    """
+    fmt=original.fmt
+    stride=BLOCK[fmt]
+    w,h=image.size
+    from cpu import block_errors
+    def errors(data):
+        decoded=decode(parse(original.build(fmt=fmt,levels=[data],dimensions=(w,h))))
+        result=[]
+        for y in range(0,h,64):
+            box=(0,y,w,min(y+64,h))
+            result.append(block_errors(np.asarray(image.crop(box)),np.asarray(decoded.crop(box))).ravel())
+        return np.concatenate(result)
+    use_second=errors(second)<errors(first)
+    if not use_second.any() or use_second.all():return None
+    out=np.frombuffer(first,np.uint8).reshape(-1,stride).copy()
+    out[use_second]=np.frombuffer(second,np.uint8).reshape(-1,stride)[use_second]
+    return out.tobytes()

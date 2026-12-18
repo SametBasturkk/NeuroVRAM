@@ -27,8 +27,13 @@ class AdvancedTests(unittest.TestCase):
         a=np.zeros((w,w,4),dtype=np.uint8);a[:,:,:3]=x[:,:,None];a[:,:,3]=255
         raw=fixture(w,w,fmt='DXT5',mips=1,images=[Image.fromarray(a)])
         out,row=choose(raw,'rock_albedo.dds',32,profile='maximum',adaptive=True,advanced=True)
-        self.assertEqual(row['method'],'adaptive-resample')
-        self.assertIn(parse(out).width,(40,48))
+        baseline,prior=choose(raw,'rock_albedo.dds',32,profile='maximum',adaptive=True,advanced=True,classic='v15')
+        self.assertEqual(prior['method'],'adaptive-resample')
+        self.assertIn(parse(baseline).width,(40,48))
+        self.assertLessEqual(len(out),len(baseline))
+        self.assertEqual(parse(out).width,32)
+        self.assertEqual(row['metrics']['alpha_max_error'],0)
+        self.assertGreaterEqual(row['metrics']['psnr_db'],27)
         self.assertLess(len(out),len(raw))
         self.assertGreaterEqual(row['metrics']['ssim'],.85)
     def test_nonopaque_protected(self):

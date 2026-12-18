@@ -260,7 +260,12 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             return 'changed',row,{members[ext]:data for ext,data in replacement.items()}
         # Workers never publish files or mutate the report. The coordinator
         # preserves input order, validates and stages only completed groups.
-        results=bounded_map(evaluate,jobs,workers,stop)
+        # PAK indexes do not expose decoded sizes through the list adapter.
+        # Reserve extra working space for shared map lighting packages.
+        def job_budget(job):
+            if job[0].lower().endswith('_builtdata.uasset'):return 2*1024**3
+            return (512 if job[1] else 256)*1024**2
+        results=bounded_map(evaluate,jobs,workers,stop,weight=job_budget)
         try:
             for index,(state,row,replacement) in enumerate(results,1):
                 if cancel and cancel():raise InterruptedError('cancelled')

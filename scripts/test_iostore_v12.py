@@ -114,6 +114,13 @@ def main():
         a.output.write_text(json.dumps({'fixture_source':URL,'license':'MIT','derived_payloads':True,'source_preserved':True,
             'game_launch_tested':False,'gpu_vram_measured':False,'cases':profiles},indent=2)+'\n')
         for label,r in profiles.items():
-            if not r['verified'] or len(r['changed'])!=1 or r['changed'][0]['output_format']!=r['expected_output_format'] or (label=='adaptive_single_mip' and r['changed'][0]['method']!='adaptive-resample'):
+            if not r['verified'] or len(r['changed'])!=1 or r['changed'][0]['output_format']!=r['expected_output_format']:
                 raise RuntimeError('format regression: '+label)
+            if label=='adaptive_single_mip':
+                row=r['changed'][0]
+                score=row['metrics']
+                if (row['method'] not in {'adaptive-resample','coverage-resample'}
+                        or r['payload_saved_bytes']<19968 or score['ssim']<.85
+                        or score['psnr_db']<27 or score['alpha_max_error']!=0):
+                    raise RuntimeError('adaptive quality or size regression')
 if __name__=='__main__':main()

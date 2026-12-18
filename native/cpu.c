@@ -145,3 +145,45 @@ int nv_encode(const uint8_t *rgba,unsigned w,unsigned h,unsigned fmt,unsigned bi
     }
     return 0;
 }
+
+/* Exact RGBA error per 4x4 block for encoder selection. No edge replication:
+ * the score includes only visible pixels. Max per block = 64 * 255^2. */
+#ifdef NV_AVX2
+__attribute__((target("avx2")))
+static uint32_t block_row(const uint8_t *a, const uint8_t *b) {
+    __m256i x = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)a));
+    __m256i y = _mm256_cvtepu8_epi16(_mm_loadu_si128((const __m128i *)b));
+    __m256i d = _mm256_sub_epi16(x, y);
+    __m256i sq = _mm256_madd_epi16(d, d);
+    __m128i sum = _mm_add_epi32(_mm256_castsi256_si128(sq), _mm256_extracti128_si256(sq,1));
+    sum = _mm_add_epi32(sum, _mm_srli_si128(sum,8));
+    return (uint32_t)_mm_cvtsi128_si32(_mm_add_epi32(sum, _mm_srli_si128(sum,4)));
+}
+#endif
+
+void nv_block_error(const uint8_t *a, const uint8_t *b, unsigned w, unsigned h,
+                    unsigned force_scalar, uint32_t *out) {
+    unsigned cols=(w+3)/4;
+#ifdef NV_AVX2
+    int simd=!force_scalar && nv_cpu_mode()==2;
+#else
+    (void)force_scalar;
+#endif
+    for(unsigned y=0;y<h;y++){
+        for(unsigned x=0;x<w;x+=4){
+            uint32_t cost=0;
+            size_t offset=((size_t)y*w+x)*4;
+            unsigned n=w-x<4?w-x:4;
+#ifdef NV_AVX2
+            if(simd && n==4) cost=block_row(a+offset,b+offset);
+            else
+#endif
+            for(unsigned i=0;i<n*4;i++){
+                int d=a[offset+i]-b[offset+i];
+                cost+=(uint32_t)(d*d);
+            }
+            size_t j=(size_t)(y/4)*cols+x/4;
+            out[j]=(y%4?out[j]:0)+cost;
+        }
+    }
+}

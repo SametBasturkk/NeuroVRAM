@@ -115,16 +115,20 @@ def get(k):
         c=_connection()
         if c is None:return None
         with closing(c),c:
-            r=c.execute('SELECT value,checksum FROM entries WHERE key=? AND weight<=?',(k,ENTRY_LIMIT+128)).fetchone()
+            r=c.execute('SELECT value,checksum,touched FROM entries WHERE key=? AND weight<=?',(k,ENTRY_LIMIT+128)).fetchone()
             if r:
-                value,checksum=r
+                value,checksum,last_touch=r
                 try:
                     if hashlib.sha256(value).hexdigest()!=checksum:raise ValueError('checksum mismatch')
                     result=decode(value)
                 except (ValueError,TypeError,KeyError,UnicodeError,IndexError,AttributeError):
                     c.execute('DELETE FROM entries WHERE key=?',(k,))
                 else:
-                    c.execute('UPDATE entries SET touched=? WHERE key=?',(time.time_ns(),k))
+                    # Coalesce repeated touches so warm parallel reads do not
+                    # all take SQLite's writer lock. Keep checksum checks on every hit.
+                    now=time.time_ns()
+                    if now-last_touch>=60_000_000_000 or last_touch>now:
+                        c.execute('UPDATE entries SET touched=? WHERE key=? AND touched=?',(now,k,last_touch))
                     _stat('disk_hits');return result
         _stat('disk_misses')
     except (OSError,sqlite3.Error,ValueError):

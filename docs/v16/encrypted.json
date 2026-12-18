@@ -1,0 +1,624 @@
+{
+  "source": "https://raw.githubusercontent.com/matyalatte/Matya-Uasset-Samples/a7921caec72aca1d1a9cf28e488d702dceaf6f93/5.0/T_Worm_D",
+  "license": "MIT",
+  "source_sha256": {
+    "global.ucas": "38f7f9cdd90cf607f16a4a3a63dd9f5b0b58320d4df9dd576ed3ad8cd4d2c956",
+    "global.utoc": "adcee9aa7c628c1c19dc3589c0fa20ea782285c9e01f792a224cdfde8aaba5f6",
+    "pakchunk0.pak": "75e7144577253917f6da7312ef5e585b12fb728226a22b0938323751a6b555cd",
+    "pakchunk0.ucas": "4ca08fb8f8f802b88d3ee4125c8c01481bd139d30c7b776598450807e44b0022",
+    "pakchunk0.utoc": "392bcf779ba54824563d7d709c3e293f508a4104ad846b977bade7510521cf3b"
+  },
+  "source_preserved": true,
+  "encrypted": true,
+  "fixture_only": true,
+  "game_launch_tested": false,
+  "gpu_vram_measured": false,
+  "runs": {
+    "1": {
+      "workers": 1,
+      "filter": "T_Worm_D",
+      "version": "5.0",
+      "toc_version": 5,
+      "selected": 1,
+      "changed": [
+        {
+          "format": "BC1",
+          "width": 256,
+          "height": 256,
+          "before_bytes": 43704,
+          "after_bytes": 10936,
+          "saved_bytes": 32768,
+          "output_format": "BC1",
+          "output_width": 128,
+          "output_height": 128,
+          "method": "mip-only",
+          "metrics": {
+            "ssim": 0.9501592976157553,
+            "psnr_db": 35.830838572419474,
+            "alpha_max_error": 0
+          },
+          "mip_drop": 1,
+          "semantic": "color",
+          "alpha_mode": 0,
+          "mip_count": 9,
+          "mip_analysis": [
+            {
+              "size": [
+                256,
+                256
+              ],
+              "bytes": 32768,
+              "rgba": [
+                [
+                  0,
+                  181
+                ],
+                [
+                  0,
+                  158
+                ],
+                [
+                  0,
+                  140
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                128,
+                128
+              ],
+              "bytes": 8192,
+              "rgba": [
+                [
+                  0,
+                  181
+                ],
+                [
+                  0,
+                  158
+                ],
+                [
+                  0,
+                  132
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                64,
+                64
+              ],
+              "bytes": 2048,
+              "rgba": [
+                [
+                  0,
+                  173
+                ],
+                [
+                  0,
+                  158
+                ],
+                [
+                  0,
+                  132
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                32,
+                32
+              ],
+              "bytes": 512,
+              "rgba": [
+                [
+                  0,
+                  148
+                ],
+                [
+                  0,
+                  142
+                ],
+                [
+                  0,
+                  132
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                16,
+                16
+              ],
+              "bytes": 128,
+              "rgba": [
+                [
+                  0,
+                  140
+                ],
+                [
+                  0,
+                  130
+                ],
+                [
+                  0,
+                  107
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                8,
+                8
+              ],
+              "bytes": 32,
+              "rgba": [
+                [
+                  0,
+                  123
+                ],
+                [
+                  0,
+                  117
+                ],
+                [
+                  0,
+                  99
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                4,
+                4
+              ],
+              "bytes": 8,
+              "rgba": [
+                [
+                  24,
+                  99
+                ],
+                [
+                  8,
+                  97
+                ],
+                [
+                  16,
+                  74
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                2,
+                2
+              ],
+              "bytes": 8,
+              "rgba": [
+                [
+                  24,
+                  96
+                ],
+                [
+                  8,
+                  92
+                ],
+                [
+                  16,
+                  76
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "A"
+            },
+            {
+              "size": [
+                1,
+                1
+              ],
+              "bytes": 8,
+              "rgba": [
+                [
+                  68,
+                  68
+                ],
+                [
+                  67,
+                  67
+                ],
+                [
+                  54,
+                  54
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "alpha": "opaque",
+              "constants": "RGBA"
+            }
+          ],
+          "file": "Worm/Content/Textures/T_Worm_D.uasset",
+          "asset_type": "legacy-cooked",
+          "format_preserved": true,
+          "sidecar_fallbacks": 0,
+          "bc1_eligible": false,
+          "bc1_gate": "disabled",
+          "source_hashes": {
+            ".uasset": "84020e7de42b58024f0071f7cabfc06c91397002c947a41886e8929a84f269ff",
+            ".uexp": "e8d891e4f374569aa2b9d2ce1f75a4f770897b223b7921ccf2238797068e5888",
+            ".ubulk": "dd293cd2d635f539b723d7e2da185a2b2158c9e2fc6ee7356ac4c00fe5f721a4"
+          },
+          "output_hashes": {
+            ".uasset": "68ac42b47b39313f0975a69320c7dac966d407edd90af568e84b52c65a5d24ca",
+            ".uexp": "b2b22c7fe9ad2ba61f1b3e413ff237ffeae39f66a545437c08987acf68d2de01",
+            ".ubulk": "181069c21786cc7a27679ebbd6e0aa5559f7ce5a7a7f03c699fc9e784ebe4c13"
+          },
+          "roundtrip_verified": true
+        }
+      ],
+      "unchanged": [],
+      "skipped": [],
+      "payload_saved_bytes": 32768,
+      "verified": true,
+      "seconds": 1.143,
+      "cache": {
+        "disk_hits": 0,
+        "disk_misses": 2,
+        "disk_writes": 2,
+        "disk_errors": 0
+      }
+    },
+    "2": {
+      "workers": 2,
+      "filter": "T_Worm_D",
+      "version": "5.0",
+      "toc_version": 5,
+      "selected": 1,
+      "changed": [
+        {
+          "after_bytes": 10936,
+          "alpha_mode": 0,
+          "asset_type": "legacy-cooked",
+          "bc1_eligible": false,
+          "bc1_gate": "disabled",
+          "before_bytes": 43704,
+          "file": "Worm/Content/Textures/T_Worm_D.uasset",
+          "format": "BC1",
+          "format_preserved": true,
+          "height": 256,
+          "method": "mip-only",
+          "metrics": {
+            "alpha_max_error": 0,
+            "psnr_db": 35.830838572419474,
+            "ssim": 0.9501592976157553
+          },
+          "mip_analysis": [
+            {
+              "alpha": "opaque",
+              "bytes": 32768,
+              "constants": "A",
+              "rgba": [
+                [
+                  0,
+                  181
+                ],
+                [
+                  0,
+                  158
+                ],
+                [
+                  0,
+                  140
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                256,
+                256
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 8192,
+              "constants": "A",
+              "rgba": [
+                [
+                  0,
+                  181
+                ],
+                [
+                  0,
+                  158
+                ],
+                [
+                  0,
+                  132
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                128,
+                128
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 2048,
+              "constants": "A",
+              "rgba": [
+                [
+                  0,
+                  173
+                ],
+                [
+                  0,
+                  158
+                ],
+                [
+                  0,
+                  132
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                64,
+                64
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 512,
+              "constants": "A",
+              "rgba": [
+                [
+                  0,
+                  148
+                ],
+                [
+                  0,
+                  142
+                ],
+                [
+                  0,
+                  132
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                32,
+                32
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 128,
+              "constants": "A",
+              "rgba": [
+                [
+                  0,
+                  140
+                ],
+                [
+                  0,
+                  130
+                ],
+                [
+                  0,
+                  107
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                16,
+                16
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 32,
+              "constants": "A",
+              "rgba": [
+                [
+                  0,
+                  123
+                ],
+                [
+                  0,
+                  117
+                ],
+                [
+                  0,
+                  99
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                8,
+                8
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 8,
+              "constants": "A",
+              "rgba": [
+                [
+                  24,
+                  99
+                ],
+                [
+                  8,
+                  97
+                ],
+                [
+                  16,
+                  74
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                4,
+                4
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 8,
+              "constants": "A",
+              "rgba": [
+                [
+                  24,
+                  96
+                ],
+                [
+                  8,
+                  92
+                ],
+                [
+                  16,
+                  76
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                2,
+                2
+              ]
+            },
+            {
+              "alpha": "opaque",
+              "bytes": 8,
+              "constants": "RGBA",
+              "rgba": [
+                [
+                  68,
+                  68
+                ],
+                [
+                  67,
+                  67
+                ],
+                [
+                  54,
+                  54
+                ],
+                [
+                  255,
+                  255
+                ]
+              ],
+              "size": [
+                1,
+                1
+              ]
+            }
+          ],
+          "mip_count": 9,
+          "mip_drop": 1,
+          "output_format": "BC1",
+          "output_hashes": {
+            ".uasset": "68ac42b47b39313f0975a69320c7dac966d407edd90af568e84b52c65a5d24ca",
+            ".ubulk": "181069c21786cc7a27679ebbd6e0aa5559f7ce5a7a7f03c699fc9e784ebe4c13",
+            ".uexp": "b2b22c7fe9ad2ba61f1b3e413ff237ffeae39f66a545437c08987acf68d2de01"
+          },
+          "output_height": 128,
+          "output_width": 128,
+          "roundtrip_verified": true,
+          "saved_bytes": 32768,
+          "semantic": "color",
+          "sidecar_fallbacks": 0,
+          "source_hashes": {
+            ".uasset": "84020e7de42b58024f0071f7cabfc06c91397002c947a41886e8929a84f269ff",
+            ".ubulk": "dd293cd2d635f539b723d7e2da185a2b2158c9e2fc6ee7356ac4c00fe5f721a4",
+            ".uexp": "e8d891e4f374569aa2b9d2ce1f75a4f770897b223b7921ccf2238797068e5888"
+          },
+          "width": 256
+        }
+      ],
+      "unchanged": [],
+      "skipped": [],
+      "payload_saved_bytes": 32768,
+      "verified": true,
+      "seconds": 0.496,
+      "cache": {
+        "disk_hits": 1,
+        "disk_misses": 0,
+        "disk_writes": 0,
+        "disk_errors": 0
+      }
+    }
+  }
+}

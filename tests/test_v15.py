@@ -111,7 +111,7 @@ class UniversalTests(unittest.TestCase):
         with patch('cooked.choose',wraps=select) as search:
             out,row=process_asset('surface.uasset',{'.uasset':raw},tool,
                 profile='maximum',adaptive=True,advanced=True,max_size=32)
-        self.assertEqual([call.kwargs['classic'] for call in search.call_args_list],[False,True])
+        self.assertEqual([call.kwargs['classic'] for call in search.call_args_list],[False,'v15'])
         self.assertTrue(out and row['roundtrip_verified'])
 
     def test_mip_channel_audit(self):

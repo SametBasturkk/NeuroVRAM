@@ -42,3 +42,24 @@ def encode_bcn(image,fmt,*,binary=False,scalar=False):
     if fn(a.ctypes.data,w,h,fmt,int(binary),int(scalar),out.ctypes.data,out.nbytes):
         raise ValueError('native BCn encoder rejected input')
     return out.tobytes()
+
+
+def block_errors(a,b,*,scalar=False):
+    """Sum of squared RGBA differences per visible block (including edges)."""
+    if a.shape!=b.shape or a.ndim!=3 or a.shape[2]!=4 or a.dtype!=np.uint8 or b.dtype!=np.uint8:
+        raise ValueError('expected matching RGBA8 arrays')
+    h,w,_=a.shape
+    if not (1<=w<=8192 and 1<=h<=8192):
+        raise ValueError('invalid block metric dimensions')
+    if _lib is None or not hasattr(_lib,'nv_block_error'):
+        cost=np.square(a.astype(np.int32)-b).sum(axis=2,dtype=np.int32)
+        cost=np.pad(cost,((0,-h%4),(0,-w%4)))
+        return cost.reshape(-1,4,(w+3)//4,4).sum(axis=(1,3),dtype=np.uint32)
+    a=np.ascontiguousarray(a)
+    b=np.ascontiguousarray(b)
+    out=np.empty(((h+3)//4,(w+3)//4),dtype=np.uint32)
+    fn=_lib.nv_block_error
+    fn.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_void_p]
+    fn.restype=None
+    fn(a.ctypes.data,b.ctypes.data,w,h,int(scalar),out.ctypes.data)
+    return out

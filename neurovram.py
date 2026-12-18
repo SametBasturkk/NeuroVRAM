@@ -212,7 +212,8 @@ def _choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, m
             record(candidate,score,method,drop)
     exact=exact_candidate(result['after_bytes'])
     if exact:record(exact[0],exact[1],'coverage-bc1-exact',0)
-    if best==data and broaden:
+    if broaden and (best==data or (not classic and result['after_bytes']>original.payload_bytes*.30
+                                      and result.get('method')=='adaptive-resample')):
         from coverage_opt import candidates
         for candidate,score,method,drop in candidates(original,reference,name,max_size,profile,result['after_bytes'],max_drop=max_drop,classic=classic):
             record(candidate,score,method,drop)
@@ -271,8 +272,8 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
         output,row=_choose(data,name,max_size,profile,allow_bc1,max_drop=max_drop,adaptive=adaptive,advanced=advanced,classic=classic)
         if advanced and adaptive and profile=='maximum':
             from universal import audit,refine
-            if output==data and not classic:
-                output,row=refine(data,name,row,allow_bc1,max_size,max_drop)
+            if output==data and classic is not True:
+                output,row=refine(data,name,row,allow_bc1,max_size,max_drop,classic)
             row.update(audit(parse(data,view=True),name))
         diskcache.put(persistent_key,row,None if output==data else {'dds':output})
     stored=None if output==data else output

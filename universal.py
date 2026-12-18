@@ -48,7 +48,7 @@ def audit(dds, name):
     return info
 
 
-def refine(data, name, row, allow_bc1, target, max_drop):
+def refine(data, name, row, allow_bc1, target, max_drop, classic=False):
     """Try new candidates only after the original selector returned no change."""
     src = parse(data, view=True)
     if src.fmt in PROTECTED or src.alpha_mode in (2,4) or max_drop is not None:
@@ -75,7 +75,7 @@ def refine(data, name, row, allow_bc1, target, max_drop):
         return data, row
     if src.fmt in RAW and kind == 'generic' and max(src.width,src.height)>target:
         # Preserve format, compare all authored mips, including unknown BGRA8.
-        for candidate,score,method,drop in candidates(src,decode(src),name,target,'maximum',src.payload_bytes):
+        for candidate,score,method,drop in candidates(src,decode(src),name,target,'maximum',src.payload_bytes,classic=classic):
             return accept(candidate, score, method, drop)
     return data,row
 
@@ -113,7 +113,19 @@ def export_inventory(paths):
         try:
             if path.is_symlink() or not path.is_file() or path.stat().st_size>128*1024**2:
                 raise ValueError('unsafe export')
-            resource=parse_resource(path.read_bytes())
+            blob=path.read_bytes()
+            # Some serializers omit DDSD_PITCH on tight R8 exports. Normalize
+            # only a private inventory header. Never write the input or assume
+            # the real row length without checking the entire mip chain.
+            if len(blob)>=148 and blob[84:88]==b'DX10':
+                import struct
+                from dds import u32
+                if u32(blob,128)==61 and not u32(blob,8)&8 and u32(blob,20)==u32(blob,16):
+                    buf=bytearray(blob)
+                    struct.pack_into('<I',buf,8,u32(buf,8)|8)
+                    blob=bytes(buf)
+                    record['status']='inventory only: missing pitch flag'
+            resource=parse_resource(blob)
             record.update(format=NAMES[resource.fmt],width=resource.width,height=resource.height,
                           mips=getattr(resource,'layout',(0,0,0,len(resource.levels)))[3],
                           surfaces=len(getattr(resource,'surfaces',[None])),bytes=resource.payload_bytes)

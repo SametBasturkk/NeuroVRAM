@@ -16,6 +16,10 @@ from pak import LIMIT,digest
 COMPANIONS=('.uasset','.uexp','.ubulk','.uptnl')
 VERSION=re.compile(r'(?:4\.(?:[0-9]|1[0-9]|2[0-7])|5\.[0-4])\Z')
 
+class VirtualTextureError(ValueError):
+    """A serialized virtual texture requires a tile-aware reader."""
+
+
 class CookedTools:
     def __init__(self,script,version,timeout=180):
         self.script=Path(script).expanduser().resolve()
@@ -44,7 +48,7 @@ class CookedTools:
                 log.seek(0,os.SEEK_END);size=log.tell();log.seek(max(0,size-2000))
                 message=log.read().decode(errors='replace').strip()
                 if 'Virtual Textures are not supported' in message or 'bIsVirtual should be false' in message:
-                    raise ValueError('virtual texture tile/page-table layout unsupported; preserved')
+                    raise VirtualTextureError('virtual texture tile/page-table layout unsupported; preserved')
                 raise ValueError(f'UE4-DDS-Tools {mode} failed: '+message)
 
             if mode=='export':
@@ -81,13 +85,29 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
         # Use a fixed basename so external tools never parse an untrusted path.
         asset=original/'texture.uasset'
         for ext,data in files.items():(original/('texture'+ext)).write_bytes(data)
-        asset_class=tools.export(asset,export);check()
+        try:
+            asset_class=tools.export(asset,export)
+        except VirtualTextureError as exc:
+            return None,dict(file=name,reason=str(exc),resource_type='virtual-texture',
+                             input_bytes=sum(map(len,files.values())),tiles_modified=0)
+        check()
         exported=list(export.glob('*.dds'))
         if not exported:return None,{'file':name,'reason':'not a supported texture asset','asset_class':asset_class or 'unknown'}
         if len(exported)!=1 or exported[0].name!='texture.dds':
             from universal import export_inventory
-            return None,{'file':name,'reason':'multiple texture exports unsupported','exports':len(exported),
-                         'inventory':export_inventory(exported)}
+            row={'file':name,'reason':'multiple texture exports unsupported','exports':len(exported),
+                 'inventory':export_inventory(exported)}
+            if advanced and adaptive and profile=='maximum' and isinstance(tools,CookedTools):
+                # Serializer valid mode saves to a separate directory and
+                # byte-compares the generated package and its sidecars.
+                try:
+                    check()
+                    tools.validate(asset,original)
+                    row['unchanged_roundtrip']=True
+                except InterruptedError:raise
+                except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+                    row['unchanged_roundtrip']=False
+            return None,row
         raw=exported[0].read_bytes()
         previous=parse_resource(raw)
         # Only explicitly named color maps, and every source mip must be opaque.
@@ -159,8 +179,8 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 if actual!=expected:
                     if expected-actual=={'texture.ubulk'} and not actual-expected:
                         fallbacks+=1
-                        if row['method']=='coverage-resample' and not classic:
-                            classic=True
+                        if row['method']=='coverage-resample' and classic is not True:
+                            classic=True if classic=='v15' else 'v15'
                             shutil.rmtree(edit);edit.mkdir();check();continue
                         if row['method'] in {'constant-exact','adaptive-resample','hybrid-resample','coverage-resample','multi-constant'}:
                             advanced=False;max_drop=None
@@ -182,8 +202,8 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
                 break
             except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
                 if isinstance(exc,InterruptedError):raise
-                if row['method']=='coverage-resample' and not classic:
-                    classic=True
+                if row['method']=='coverage-resample' and classic is not True:
+                    classic=True if classic=='v15' else 'v15'
                     for directory in (edit,verify):
                         shutil.rmtree(directory);directory.mkdir()
                     check();continue

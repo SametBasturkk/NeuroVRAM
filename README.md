@@ -1,8 +1,8 @@
-# NeuroVRAM 0.15 — BC-250 offline texture optimizer
+# NeuroVRAM 0.16 — BC-250 offline texture optimizer
 
 Linux/CachyOS CPU-only experimental optimizer for reducing potential GPU texture payload on AMD BC-250 and other hardware. No Vulkan, drivers, shader injection, Intel TSNC decoder or runtime component. Supports loose DDS and selected legacy cooked PAKs, with experimental IoStore support; not arbitrary packed assets.
 See [manual AES-256 and tested limits](docs/v14-aes.md) for encrypted inputs. Older examples assume no key.
-**v0.15 Maximum Coverage.** Select Max+ for adaptive and advanced candidates. Format changes remain separately opt-in. See [measurements and limits](docs/v15/README.md).
+**v0.16 Maximum Coverage.** Select Max+ for adaptive and advanced candidates. Format changes remain separately opt-in. See [measurements and limits](docs/v16/README.md).
 
 ## Single package for CachyOS / Arch Linux
 
@@ -29,9 +29,9 @@ with the application. Cargo needs registry access at **build time**; no
 separate repak/retoc install or runtime network downloads are needed.
 
 The [Build CachyOS package workflow](https://github.com/SametBasturkk/NeuroVRAM/actions/workflows/package.yml)
-is configured to produce a single `neurovram-0.15.0-1-x86_64.pkg.tar.zst` artifact
+is configured to produce a single `neurovram-0.16.0-1-x86_64.pkg.tar.zst` artifact
 on GitHub Actions after a successful push build. The hosted Linux runner builds native tools and assembles pacman metadata; native Arch users can instead use PKGBUILD. Download the artifact and
-extract the package, then install with `sudo pacman -U /path/to/neurovram-0.15.0-1-x86_64.pkg.tar.zst`.
+extract the package, then install with `sudo pacman -U /path/to/neurovram-0.16.0-1-x86_64.pkg.tar.zst`.
 Only a successful workflow run means a compiled package is available. Native AVX2 library was compiled and the v0.12 local package uses the unchanged, previously compiled Rust tools; the Linux archive was verified; native CachyOS installation remains unverified.
 
 A relocatable developer bundle is also available via

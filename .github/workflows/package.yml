@@ -34,7 +34,7 @@ jobs:
           python scripts/test_real_iostore.py --encrypted --retoc dist/NeuroVRAM/bin/retoc --output dist/iostore-aes.json
           python scripts/test_iostore_v12.py --retoc dist/NeuroVRAM/bin/retoc --output dist/iostore-v12-test.json
       - name: Build single pacman package
-        run: python scripts/package_arch.py dist/NeuroVRAM dist/neurovram-0.15.0-1-x86_64.pkg.tar.zst
+        run: python scripts/package_arch.py dist/NeuroVRAM dist/neurovram-0.16.0-1-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@v4
         with:
           name: NeuroVRAM-CachyOS-x86_64

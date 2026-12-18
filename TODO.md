@@ -200,3 +200,8 @@ checks, exact serializer/archive round trip and original integrity checks.
 - [x] Targeted regression tests and package
 
 BC7 mode 5 uses exact decoded RGBA only. UE5 fixture saved 262,116 bytes. No additional savings on 31 remaining BGRA8 or 108 shared exports.
+
+## v0.17.1
+
+- [x] BC5 independent channel selection, finer X/Y steps and original mip tails.
+- [x] What Never Was Max+ 64, unchanged normal maps up to 1024 wide. 3/5 passed vs 0/5 on v0.17.0, 22 KiB saved, min SSIM 0.99833. PAK and six UE5 fixture checks passed. No GPU measurement.

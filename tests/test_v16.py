@@ -40,6 +40,19 @@ class BlockSelection(unittest.TestCase):
             self.assertEqual(mixed,x[:len(x)//2]+y[len(y)//2:])
             self.assertEqual(decode(parse(a.build(levels=[mixed]))).tobytes(),image.tobytes())
 
+    def test_bc5_independent_channels(self):
+        for w,h in ((4,4),(7,65)):
+            a,b=[parse(fixture(w,h,fmt='BC5',mips=1,color=c)) for c in
+                 [(90,100,0,255),(160,140,0,255)]]
+            from PIL import Image
+            channels=list(decode(a).split())
+            channels[1]=decode(b).getchannel('G')
+            target=Image.merge('RGBA',channels)
+            x,y=a.levels[0],b.levels[0]
+            mixed=mix_blocks(a,target,x,y,split_bc5=True)
+            self.assertEqual(mixed,b''.join(x[i:i+8]+y[i+8:i+16] for i in range(0,len(x),16)))
+            self.assertEqual(decode(parse(a.build(levels=[mixed]))).tobytes(),target.tobytes())
+
     def test_missing_pitch_only_for_inventory(self):
         raw=bytearray(typed(61,b'Z'))
         struct.pack_into('<I',raw,8,struct.unpack_from('<I',raw,8)[0]&~8)

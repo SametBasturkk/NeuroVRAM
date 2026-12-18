@@ -122,6 +122,8 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
     w,h=original.dimensions(0)
     axes=() if classic is True else (.625,.75,.875,.9375)
     if not classic:axes+=(.5,.6875,.8125,.96875)
+    if not classic and fmt==83:
+        axes+=(.984375,.9921875)
     for ratio in axes:
         for x,y in ((max(4,round(w*ratio/4)*4),h),(w,max(4,round(h*ratio/4)*4))):
             count=len(original.levels)
@@ -135,6 +137,11 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
         try:
             for m in range(count):
                 reference_mip=src(i+m);dim=(max(1,x>>m),max(1,y>>m))
+                if dim==reference_mip.size:
+                    # One-axis reductions converge in the mip tail. Preserve
+                    # the authored blocks, including their original padding.
+                    payloads.append(original.levels[i+m])
+                    continue
                 # Nonopaque textures may only pass if decoded alpha is exact.
                 # Do not use nonlinear color resampling for packed maps.
                 alpha=reference_mip.getchannel('A')
@@ -164,12 +171,17 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                     if alternate is not None:
                         ok,top=evaluate(alternate)
                         if ok:payload=alternate
-                        elif (not classic and alternate!=payload and max(dim)<=1024
+                        elif (not classic and alternate!=payload and max(dim)<=(2048 if fmt==83 else 1024)
                               and min(dim)>=8 and x*y>=w*h*.75 and alpha.getextrema()==(255,255)):
                             mixed=mix_blocks(original,im,payload,alternate)
                             if mixed is not None:
                                 ok,top=evaluate(mixed)
                                 if ok:payload=mixed
+                            if not ok and fmt==83:
+                                split=mix_blocks(original,im,payload,alternate,split_bc5=True)
+                                if split is not None and split!=mixed:
+                                    ok,top=evaluate(split)
+                                    if ok:payload=split
                 if not ok:break
                 if m==0:top_score=top
                 payloads.append(payload)
@@ -258,14 +270,16 @@ def exact_raw(original,name,current_bytes,*,bounded=False):
     return None
 
 
-def mix_blocks(original, image, first, second):
+def mix_blocks(original, image, first, second, *, split_bc5=False):
     """Select whole BC blocks by decoded error, never interpolate bitstreams.
 
     Bound temporary pixel differences to 64 rows. The final selection must
     still pass all quality gates against the authored texture.
     """
     fmt=original.fmt
-    stride=BLOCK[fmt]
+    if split_bc5 and fmt!=83:
+        raise ValueError("independent selectors require BC5 UNORM")
+    stride=8 if split_bc5 else BLOCK[fmt]
     w,h=image.size
     from cpu import block_errors
     def errors(data):
@@ -273,7 +287,14 @@ def mix_blocks(original, image, first, second):
         result=[]
         for y in range(0,h,64):
             box=(0,y,w,min(y+64,h))
-            result.append(block_errors(np.asarray(image.crop(box)),np.asarray(decoded.crop(box))).ravel())
+            a,b=np.asarray(image.crop(box)),np.asarray(decoded.crop(box))
+            if split_bc5:
+                # Two independent BC4 streams per block. Ignore edge padding.
+                delta=a[:,:,:2].astype(np.int32)-b[:,:,:2]
+                sq=np.pad(delta*delta,((0,-len(delta)%4),(0,-w%4),(0,0)))
+                result.append(sq.reshape(-1,4,(w+3)//4,4,2).sum((1,3)).ravel())
+            else:
+                result.append(block_errors(a,b).ravel())
         return np.concatenate(result)
     use_second=errors(second)<errors(first)
     if not use_second.any() or use_second.all():return None

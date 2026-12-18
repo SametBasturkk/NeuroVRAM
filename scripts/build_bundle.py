@@ -10,7 +10,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 VERSION='0.16.0'
-MODULES=('universal.py','archive_key.py','cpu.py','diskcache.py','advanced.py','coverage_opt.py','multi_dds.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
+MODULES=('lighting.py','universal.py','archive_key.py','cpu.py','diskcache.py','advanced.py','coverage_opt.py','multi_dds.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))
 

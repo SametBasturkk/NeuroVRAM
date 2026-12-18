@@ -37,6 +37,8 @@ def analyze(path, record):
         data=bytes(buf)
     d=parse(data,view=True)
     metadata=audit(d,'BuiltData')
+    from lighting import assess_mip
+    record['mip_probe']=assess_mip(d)
     record['channels']=metadata['mip_analysis']
     record['decision']='preserve shared export, no verified lighting atlas remap'
 

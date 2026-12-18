@@ -42,3 +42,6 @@ Both CLI readers accept --aes-stdin for a 64-character hex key. Repak also check
 
 NeuroVRAM shared export patch: preserve unchanged DDS objects and empty slots. Use scripts/audit_exports.py --probe for isolated round-trip tests. See docs/shared-probe.json.
 v0.17 adds guarded BGRA8 to BC7 retargeting.
+
+- rgbcx and bc7enc: Richard Geldreich, MIT alternative, https://github.com/richgel999/bc7enc_rdo/tree/b9438627eef73a1157e84201b6fa6eb2ffd6d9f0 (unmodified selected sources, smaller tables).
+- Reviewed BC7E (Apache-2.0), CUE4Parse (Apache-2.0), KTexComp (MIT). ISPC/.NET unavailable; no code from those three is bundled.

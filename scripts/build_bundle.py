@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.17.1'
+VERSION='0.18.0'
 MODULES=('bc7.py','lighting.py','universal.py','archive_key.py','cpu.py','diskcache.py','advanced.py','coverage_opt.py','multi_dds.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))
@@ -50,7 +50,13 @@ def build(destination):
         native=ROOT/'build/native/libneurovram_cpu.so';native.parent.mkdir(parents=True,exist_ok=True)
         run([os.environ.get('CC','cc'),'-O3','-fPIC','-shared',str(ROOT/'native/cpu.c'),'-o',str(native)])
         shutil.copy2(native,bindir/'libneurovram_cpu.so')
+        hq=native.with_name('libneurovram_encoder.so')
+        upstream=ROOT/'vendor/bc7enc_rdo'
+        run([os.environ.get('CXX','c++'),'-std=c++17','-O3','-fPIC','-shared','-pthread','-DRGBCX_USE_SMALLER_TABLES=1',
+             str(ROOT/'native/encoder.cpp'),str(upstream/'rgbcx.cpp'),str(upstream/'bc7enc.cpp'),'-o',str(hq)])
+        shutil.copy2(hq,bindir/hq.name)
         source=stage/'vendor';source.mkdir()
+        shutil.copytree(upstream,source/'bc7enc_rdo')
         for p in MODULES:shutil.copy2(ROOT/p,stage/p)
         shutil.copytree(ROOT/'docs',stage/'docs')
         shutil.copy2(ROOT/'vendor/UPSTREAM.md',source/'UPSTREAM.md')

@@ -63,3 +63,29 @@ def block_errors(a,b,*,scalar=False):
     fn.restype=None
     fn(a.ctypes.data,b.ctypes.data,w,h,int(scalar),out.ctypes.data)
     return out
+
+
+_hq=None
+if os.environ.get('NEUROVRAM_NATIVE')!='off':
+    for p in (ROOT/'bin/libneurovram_encoder.so', ROOT/'build/native/libneurovram_encoder.so'):
+        try:
+            _hq=ctypes.CDLL(str(p))
+            _hq.nv_encode_hq.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_void_p,ctypes.c_size_t]
+            _hq.nv_encode_hq.restype=ctypes.c_int
+            break
+        except (OSError,AttributeError):_hq=None
+
+def encode_hq(image,fmt):
+    """Optional vendored rgbcx/bc7enc candidate. Never assume quality."""
+    if _hq is None:return None
+    from dds import size
+    fmt={72:71,78:77,99:98}.get(fmt,fmt)
+    if fmt not in {71,77,80,83,98}:return None
+    if fmt==71 and image.getchannel('A').getextrema()!=(255,255):return None
+    w,h=image.size
+    if max(w,h)>8192:return None
+    a=np.ascontiguousarray(np.asarray(image.convert('RGBA'),dtype=np.uint8))
+    out=np.empty(size(w,h,fmt),dtype=np.uint8)
+    if _hq.nv_encode_hq(a.ctypes.data,w,h,fmt,out.ctypes.data,out.nbytes):
+        raise ValueError('HQ BCn encode failed')
+    return out.tobytes()

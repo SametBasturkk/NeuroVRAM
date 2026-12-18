@@ -9,7 +9,7 @@ from PIL import Image
 from dds import RAW, SRGB, BLOCK, size, parse
 from quality import decode, measure, semantic_measure, alpha_kind, encode_bc1
 from advanced import encode, resize_opaque
-from cpu import encode_bcn
+from cpu import encode_bcn, encode_hq
 from io import BytesIO
 
 # These resources may carry non-texture-data semantics; never broaden them.
@@ -68,6 +68,10 @@ def _encode(image,fmt):
     if fmt in {74,75}:
         buf=BytesIO();image.save(buf,format='DDS',pixel_format='DXT3')
         return parse(buf.getvalue()).levels[0]
+    if fmt in {98,99}:
+        payload=encode_hq(image,fmt)
+        if payload is None:raise ValueError("BC7 encoder unavailable")
+        return payload
     return encode(image,fmt)
 
 def candidates(original, reference, name, max_size, profile, current_bytes, max_drop=None, *, classic=False):
@@ -100,7 +104,7 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
             yield original.build(drop=i),score,'coverage-mip',i
             current_bytes=cost
             break
-    if max_drop is not None or fmt not in _ENCODABLE:return
+    if max_drop is not None or fmt not in _ENCODABLE|{98,99}:return
     # Ratios close to 1.0 recover detailed images that fail coarse 0.625/0.75.
     # For one-mip textures allow half size without assuming a generated mip.
     # Cap total work, prioritize top-level modest reduction on fine detail.
@@ -182,6 +186,16 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                                 if split is not None and split!=mixed:
                                     ok,top=evaluate(split)
                                     if ok:payload=split
+                if not ok and not classic and max(dim)<=2048 and x*y>=w*h*.5:
+                    hq=encode_hq(im,fmt)
+                    if hq is not None:
+                        ok,top=evaluate(hq)
+                        if ok:payload=hq
+                        elif fmt in {71,72,77,78,80,83}:
+                            mixed=mix_blocks(original,im,payload,hq,split_bc5=fmt==83)
+                            if mixed is not None:
+                                ok,top=evaluate(mixed)
+                                if ok:payload=mixed
                 if not ok:break
                 if m==0:top_score=top
                 payloads.append(payload)
@@ -259,10 +273,16 @@ def exact_raw(original,name,current_bytes,*,bounded=False):
             payload=encode_bc1(ref,binary=True) if target in {71,72} else encode_bc3(ref)
             restored=verify(payload)
             if restored is None:
-                payload=encode_bcn(ref,target,binary=True)
-                if payload is None:break
-                restored=verify(payload)
-                if restored is None:break
+                alternate=encode_bcn(ref,target,binary=True)
+                if alternate is not None:
+                    restored=verify(alternate)
+                    if restored is not None:payload=alternate
+            if restored is None:
+                hq=encode_hq(ref,target)
+                if hq is not None:
+                    restored=verify(hq)
+                    if restored is not None:payload=hq
+            if restored is None:break
             if i==0:top=measure(ref,restored,exact_alpha=True)
             payloads.append(payload)
         if len(payloads)==len(original.levels):

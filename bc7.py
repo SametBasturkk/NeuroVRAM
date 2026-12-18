@@ -51,7 +51,17 @@ def candidate(src,limit):
         original=decode(src,i)
         payload=encode(original)
         restored=decode(parse(src.build(i,fmt,[payload])))
-        if original.tobytes()!=restored.tobytes():return None
+        if original.tobytes()!=restored.tobytes():
+            from cpu import encode_hq
+            from coverage_opt import mix_blocks
+            hq=encode_hq(original,fmt)
+            if hq is None:return None
+            # Mix only full BC7 blocks and verify exact decoded RGBA.
+            typed=parse(src.build(i,fmt,[payload]))
+            mixed=mix_blocks(typed,original,payload,hq)
+            payload=hq if mixed is None else mixed
+            restored=decode(parse(src.build(i,fmt,[payload])))
+            if original.tobytes()!=restored.tobytes():return None
         if i==0:score=measure(original,restored,exact_alpha=True)
         levels.append(payload)
     return src.build(fmt=fmt,levels=levels),score

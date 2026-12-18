@@ -205,3 +205,11 @@ BC7 mode 5 uses exact decoded RGBA only. UE5 fixture saved 262,116 bytes. No add
 
 - [x] BC5 independent channel selection, finer X/Y steps and original mip tails.
 - [x] What Never Was Max+ 64, unchanged normal maps up to 1024 wide. 3/5 passed vs 0/5 on v0.17.0, 22 KiB saved, min SSIM 0.99833. PAK and six UE5 fixture checks passed. No GPU measurement.
+
+## v0.18
+
+- [x] Vendored rgbcx and scalar bc7enc; threaded callers, optional native library, cache fingerprint, unchanged quality gates.
+- [x] Retest 31 BGRA8: unchanged. Five BC5 normals: 31,232 bytes saved vs 22,528 on v0.17.1. PAK verified, minimum SSIM 0.99833.
+- [x] Review 108 shared exports: 53 BC1, 53 BC3, 1 R8, 1 BGRA8. None passed existing atlas mip preflight. Preserve.
+- [x] Short regressions and six UE5 round trips.
+- [ ] BC7E ISPC, CUE4Parse shader/channel proof, KTexComp BC6H: toolchains unavailable. Preserve HDR and unproven channels.

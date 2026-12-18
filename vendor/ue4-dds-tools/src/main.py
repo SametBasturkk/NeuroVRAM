@@ -230,6 +230,7 @@ def inject(folder, file, args, texture_file=None):
         for i, tex in zip(range(len(textures)), textures):
             if tex.is_empty():
                 src_files.append(None)
+                continue
             index = f".{i}"
             index2 = "-0" if tex.is_array or tex.is_3d else None
             src_files.append(search_texture_file(file_base, ext_list, index=index, index2=index2))
@@ -237,11 +238,26 @@ def inject(folder, file, args, texture_file=None):
     if any([(src is not None) and (get_ext(src) != "dds") for src in src_files]):
         texconv = Texconv()
 
+    shared = len(textures) > 1 and not args.no_mipmaps and not args.force_uncompressed
+    modified = False
     for tex, src in zip(textures, src_files):
         if tex.is_empty():
             print("Skipped an empty texture.")
             continue
 
+        if shared and get_ext(src) == "dds":
+            # Preserve original bulk flags, logical extents and export metadata.
+            import hashlib
+            import tempfile
+            def digest(path):
+                with open(path, "rb") as stream:
+                    return hashlib.file_digest(stream, "sha256").digest()
+            with tempfile.TemporaryDirectory() as tmp:
+                reference = os.path.join(tmp, "original.dds")
+                tex.get_dds().save(reference)
+                if digest(src) == digest(reference):
+                    continue
+        modified = True
         if args.force_uncompressed:
             tex.to_uncompressed()
 
@@ -291,9 +307,11 @@ def inject(folder, file, args, texture_file=None):
             tex.remove_mipmaps()
 
     # Write uasset
-    asset.update_package_source(is_official=False)
+    unchanged = shared and not modified
+    if not unchanged:
+        asset.update_package_source(is_official=False)
     new_file = os.path.join(args.save_folder, file)
-    asset.save(new_file)
+    asset.save(new_file, valid=unchanged)
     if retarget:
         check = Uasset(new_file, version=args.version)
         names = [(str(n), getattr(n, "hash", None)) for n in check.name_list]

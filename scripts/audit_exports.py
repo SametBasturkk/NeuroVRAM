@@ -41,7 +41,7 @@ def analyze(path, record):
     record['decision']='preserve shared export, no verified lighting atlas remap'
 
 
-def inspect_group(pak, reader, mount, members, tools):
+def inspect_group(pak, reader, mount, members, tools, probe=False):
     with tempfile.TemporaryDirectory(prefix='nv-shared-') as tmp:
         root=Path(tmp)
         original,dds,edit,verify=[root/p for p in ('original','dds','edit','verify')]
@@ -78,6 +78,30 @@ def inspect_group(pak, reader, mount, members, tools):
             tools.export(edited,verify)
             result['dds_identity']=names=={p.name for p in verify.iterdir()} and all(
                 sha(dds/n)==sha(verify/n) for n in names)
+            if probe and result['package_identity'] and result['dds_identity']:
+                stage='isolated mip probe'
+                item=min((r for r in records if r.get('format')=='BC1' and r['mips']>2
+                          and r['surfaces']==1 and min(r['width'],r['height'])>=32),
+                         key=lambda r:r['bytes'])
+                name=item['export']
+                sample=dds/name
+                candidate=parse(sample.read_bytes()).build(drop=1)
+                sample.write_bytes(candidate)
+                trial=root/'trial'
+                checked=root/'checked'
+                trial.mkdir()
+                checked.mkdir()
+                tools.inject(asset,dds/'texture.0.dds',trial)
+                if {p.name for p in trial.iterdir()}!=expected:raise ValueError('sidecars changed')
+                tools.validate(trial/'texture.uasset',trial)
+                tools.export(trial/'texture.uasset',checked)
+                actual=parse((checked/name).read_bytes())
+                wanted=parse(candidate)
+                result['probe_export']=name
+                result['probe_verified']=(names=={p.name for p in checked.iterdir()}
+                    and all(sha(dds/n)==sha(checked/n) for n in names-{name})
+                    and (actual.width,actual.height,actual.fmt,actual.levels)==
+                        (wanted.width,wanted.height,wanted.fmt,wanted.levels))
         except (OSError,ValueError,RuntimeError,subprocess.SubprocessError):
             result['failure_stage']=stage
         return result
@@ -88,6 +112,7 @@ def main():
     p.add_argument('pak',type=Path)
     p.add_argument('output',type=Path)
     p.add_argument('--ue-version',required=True)
+    p.add_argument('--probe',action='store_true',help='test one isolated mip change per temporary package')
     p.add_argument('--repak')
     p.add_argument('--prefix',default='')
     args=p.parse_args()
@@ -105,7 +130,9 @@ def main():
         safe_entry(name)
         members={ext:name[:-7]+ext for ext in COMPANIONS if name[:-7]+ext in names}
         if '.uptnl' in members:raise ValueError('optional payload unsupported')
-        groups.append(inspect_group(source,reader,mount,members,tools))
+        groups.append(inspect_group(source,reader,mount,members,tools,args.probe))
+    if args.probe and not all(g.get('probe_verified') for g in groups):
+        raise RuntimeError('isolated export verification failed')
     if not groups or sha(source)!=before:raise ValueError('missing groups or original changed')
     with args.output.open('x') as stream:
         json.dump(dict(source_preserved=True,sha256=before,groups=groups),stream,separators=(',',':'),allow_nan=False)

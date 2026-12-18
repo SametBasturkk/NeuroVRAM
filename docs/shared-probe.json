@@ -1,0 +1,24 @@
+{
+  "source_preserved": true,
+  "sha256": "df9cb181d1e418d74524129eebc30062100eeadc13ff7c45d76818243faa2185",
+  "groups": [
+    {
+      "asset": "WhatNeverWas/Content/Maps/Attic5_BuiltData.uasset",
+      "serializer_identity": true,
+      "dds_identity": true,
+      "package_identity": true,
+      "probe_export": "texture.59.dds",
+      "probe_verified": true,
+      "count": 61
+    },
+    {
+      "asset": "WhatNeverWas/Content/Maps/MainMenu_BuiltData.uasset",
+      "serializer_identity": true,
+      "dds_identity": true,
+      "package_identity": true,
+      "probe_export": "texture.38.dds",
+      "probe_verified": true,
+      "count": 47
+    }
+  ]
+}

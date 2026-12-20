@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CUE4Parse.Compression;
+using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
 using CUE4Parse.MappingsProvider.Usmap;
@@ -13,7 +14,7 @@ Console.SetOut(TextWriter.Null);
 Console.SetError(TextWriter.Null);
 try
 {
-    if (args.Length < 3 || args[0] is not ("list" or "get" or "types") ||
+    if (args.Length < 3 || args[0] is not ("list" or "get" or "types" or "texture-dds") ||
         args.Length != (args[0] == "list" ? 3 : 4)) return 2;
     EGame game;
     if (args[1] == "wukong") game = EGame.GAME_BlackMythWukong;
@@ -44,7 +45,7 @@ try
     {
         if (!pak.Files.TryGetValue(args[3], out var file) ||
             file.Size < 0 || file.Size > 128 * 1024 * 1024) return 4;
-        if (args[0] == "types")
+        if (args[0] is "types" or "texture-dds")
         {
             // Only the selected archive is registered. Mappings inform the
             // read-only property parser; no cooked assets are serialized here.
@@ -56,8 +57,16 @@ try
             provider.RegisterVfs(args[2]);
             if (key is not null) provider.SubmitKey(pak.EncryptionKeyGuid, key);
             provider.Mount();
-            var exports = provider.LoadPackage(args[3]).GetExports().Select(x => x.GetType().Name).ToArray();
-            JsonSerializer.Serialize(output, exports);
+            var exports = provider.LoadPackage(file).GetExports().ToArray();
+            if (args[0] == "types")
+                JsonSerializer.Serialize(output, exports.Select(x => x.GetType().Name).ToArray());
+            else
+            {
+                var textures=exports.OfType<UTexture>().ToArray();
+                if(textures.Length==0)return 7;
+                if(textures.Length!=1 || textures[0] is not UTexture2D texture)return 8;
+                return TextureDds.Write(texture,output);
+            }
         }
         else
         {

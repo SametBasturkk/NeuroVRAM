@@ -12,7 +12,7 @@ import tempfile
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.22.0-1'
+VERSION='0.22.1-1'
 
 def package(bundle,output,*,core_only=False):
     bundle=Path(bundle).resolve();output=Path(output).resolve()

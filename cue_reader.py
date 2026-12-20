@@ -48,7 +48,11 @@ class CueReader:
             except subprocess.SubprocessError:
                 raise RuntimeError('CUE4Parse reader timed out or failed') from None
             if result.returncode:
-                raise RuntimeError('CUE4Parse rejected archive/key or unsupported compression')
+                message={3:'AES key rejected or required',6:'invalid Oodle library',
+                         7:'not a texture asset',8:'unsupported texture layout, tiling, HDR or size',
+                         9:'unsupported texture pixel format',10:'missing or mismatched mip bulk data',
+                         5:'asset/archive parser failed (check UE profile, USMAP and Oodle)'}.get(result.returncode,'reader failed')
+                raise RuntimeError('CUE4Parse: '+message)
             out.seek(0);data=out.read(LIMIT+1)
             if len(data)>LIMIT:raise ValueError('CUE4Parse output exceeds safety limit')
             return data
@@ -82,6 +86,11 @@ class CueReader:
         except KeyError:raise ValueError('CUE4Parse entry not present in validated index') from None
     def get(self,source,mount,name):
         return self._run('get',source,self._raw_name(source,name))
+    def texture_dds(self,source,name):
+        from dds import parse
+        data=self._run('texture-dds',source,self._raw_name(source,name))
+        parse(data,view=True)
+        return data
     def types(self,source,name):
         values=json.loads(self._run('types',source,self._raw_name(source,name)))
         if not isinstance(values,list) or len(values)>65536 or any(not isinstance(v,str) or not v.isidentifier() for v in values):

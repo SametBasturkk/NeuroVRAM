@@ -135,7 +135,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
                 def analyze(reader,read_only):
                     dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session and not read_only else None
                     parser=cooked_tools
-                    if layout=='wukong' and not parser:
+                    if layout=='wukong' and not parser and not callable(getattr(reader,'texture_dds',None)):
                         # Wukong-specific profile is only for read-only PAKs;
                         # try the existing UE5.0 cooked parser, never publish.
                         from cooked import CookedTools
@@ -173,6 +173,8 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
                     row['reason']=read_only.get(path,'CUE4Parse alternative reader; no compatible writer verified')
                     report['read_only'].append(row)
                     report['read_only_candidate_bytes']+=row['potential_gpu_payload_saved_bytes']
+                    for reason,count in sorted(row.get('skip_reasons',{}).items(),key=lambda item:-item[1])[:8]:
+                        event(type='detail',message=f'{count} skipped: {reason}')
                     event(type='detail',message=f"{label}: read-only; {row['entries']} entries, {row['cooked_entries']} cooked files, {len(row['changed'])} candidates; no patch")
                 else:
                     report['packages'].append(row)

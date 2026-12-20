@@ -106,3 +106,21 @@ class V22(unittest.TestCase):
             for invalid in ('/fixture.txt','../fixture.txt','missing'):
                 with self.assertRaises(ValueError):cue.get(self.pak,'../../../',invalid)
             self.assertEqual(call.call_count,3)
+
+    def test_read_only_cue_texture_candidates_and_skip_reason(self):
+        class FakeCue(FakeRepak):
+            def texture_dds(self,source,name):
+                if name.endswith('M_Material.uasset'):raise RuntimeError('CUE4Parse: not a texture asset')
+                return fixture()
+            def get(self,*args):raise AssertionError('legacy extraction should not run')
+        reader=FakeCue({'T_Test.uasset':b'texture','M_Material.uasset':b'material'})
+        events=[]
+        result=optimize_archive(self.pak,adapter=reader,analysis_only=True,max_size=32,workers=1,progress=events.append)
+        self.assertEqual(result['cooked_attempted'],2)
+        self.assertEqual(len(result['changed']),1)
+        self.assertGreater(result['potential_gpu_payload_saved_bytes'],0)
+        self.assertFalse(result['verified'])
+        self.assertFalse(result['changed'][0]['roundtrip_verified'])
+        self.assertEqual(result['skip_reasons'],{'CUE4Parse: not a texture asset':1})
+        self.assertTrue(any('not a texture asset' in message for message in events))
+        self.assertEqual(self.pak.read_bytes(),b'original')

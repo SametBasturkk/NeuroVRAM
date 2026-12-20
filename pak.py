@@ -239,10 +239,11 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
         jobs=[]
         by_name={name.casefold():name for name in names}
         from cooked import process_asset,COMPANIONS
+        cue_analysis=analysis_only and callable(getattr(adapter,'texture_dds',None))
         for name in names:
             ext=PurePosixPath(name).suffix.lower()
             if ext in COMPANIONS:report['cooked_entries']+=1
-            if ext!='.dds' and not (cooked_tools and ext=='.uasset'):continue
+            if ext!='.dds' and not ((cooked_tools or cue_analysis) and ext=='.uasset'):continue
             if asset_filter and not asset_filter(name):continue
             if ext=='.dds':
                 report['dds_entries']+=1
@@ -264,6 +265,14 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
                 if new==raw:return 'unchanged',row,{}
                 row.update(source_sha256=digest(raw),output_sha256=digest(new))
                 return 'changed',row,{name:new}
+            if cue_analysis:
+                # Native CUE parser can interpret custom cooked packages that
+                # the legacy serializer cannot. Candidates are estimates only.
+                raw=adapter.texture_dds(source,name)
+                new,row=choose(raw,name,max_size,profile,allow_bc1 or allow_cooked_bc1,adaptive=adaptive,advanced=advanced)
+                row.update(file=name,asset_type='cue4parse-texture',roundtrip_verified=False,
+                           analysis_only=True)
+                return ('unchanged' if new==raw else 'changed'),row,{}
             # Any extraction failure aborts the whole archive, as before.
             original={};aggregate=0
             for ext,member in members.items():
@@ -297,7 +306,9 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             for index,(state,row,replacement) in enumerate(results,1):
                 if cancel and cancel():raise InterruptedError('cancelled')
                 report[state].append(row)
-                if progress:progress(f'[{index}/{len(jobs)}] {row["file"]}: {state}')
+                if progress:
+                    reason=' '.join(str(row.get('reason','')).split())[-400:]
+                    progress(f'[{index}/{len(jobs)}] {row["file"]}: {state}'+(f' — {reason}' if reason else ''))
                 if state!='changed':continue
                 report['cooked_verified']+=int(bool(row.get('roundtrip_verified')))
                 report['potential_gpu_payload_saved_bytes']+=row['saved_bytes']
@@ -329,6 +340,8 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
             report['potential_gpu_payload_saved_bytes']=sum(r['saved_bytes'] for r in kept)
             report['cooked_verified']=sum(bool(r.get('roundtrip_verified')) for r in kept)
             report['target_met']=report['potential_gpu_payload_saved_bytes']>=target_saved_bytes
+        from collections import Counter
+        report['skip_reasons']=dict(Counter(' '.join(str(r.get('reason','unknown')).split())[-400:] for r in report['skipped']))
         if fingerprint(source)!=before:raise ValueError('source archive changed during inspection')
         if not output or not hashes:return report
         output.parent.mkdir(parents=True,exist_ok=True)

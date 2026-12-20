@@ -90,7 +90,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.22.0  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.22.1  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -386,10 +386,12 @@ class App(tk.Tk):
                 self.metrics['patches'].set(str(r['patches']))
                 if r['cancelled']: status='İptal edildi (tamamlanan çıktılar korundu).'
                 elif r['failed'] or r.get('unsupported'):status=f"Tamamlandı — {len(r['failed'])} hata, {len(r.get('unsupported',[]))} desteklenmeyen paket."
+                elif not r['changed'] and r.get('read_only_candidate_bytes',0):
+                    status='Tamamlandı — salt okunur texture adayları bulundu; patch üretilmedi.'
                 elif not r['changed']:status='Tamamlandı — uygun optimizasyon bulunamadı.'
                 else:status=f"Tamamlandı — {r['changed']} texture, {r['patches']} patch."
                 if r.get('read_only'):
-                    self._append(f"Salt okunur: {len(r['read_only'])} PAK; teorik kazanç {readable_bytes(r['read_only_candidate_bytes'])}; patch yok.")
+                    self._append(f"Salt okunur: {len(r['read_only'])} PAK; {sum(len(x['changed']) for x in r['read_only'])} aday; teorik kazanç {readable_bytes(r['read_only_candidate_bytes'])}; patch yok.")
                 self.status.set(status);self.detail.configure(text='Sonuçlar hazır.')
                 self._append(status)
                 if r['counts']['.utoc'] and not r.get('iostore_jobs'):

@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory() as t:
     # Structural compatibility fixture, NOT a real Wukong game archive.
     modern=root/'modern.pak'
     Repak(a.repak).pack(src,modern,'../../../','V11')
+    regular=CueReader(Path(a.reader).resolve(),profile='ue5.0')
+    assert regular.entries(modern,'../../../')==['fixture.txt']
+    assert regular.get(modern,'../../../','fixture.txt')==payload
     custom=root/'custom.pak'
     custom.write_bytes(single_entry_wukong(modern.read_bytes(),payload))
     assert pak_layout(custom)=='wukong'

@@ -82,6 +82,27 @@ class V22(unittest.TestCase):
         self.assertEqual(select_usmap(self.game,x),x)
     def test_invalid_index(self):
         cue=CueReader('/fake')
-        for names in [['../evil'],['A','a'],[1]]:
+        for names in [['../evil'],['/../evil'],['//evil'],['/'],['/C:/evil'],['A','a'],['A','/a'],['/A','A'],[1]]:
             with patch.object(cue,'_run',return_value=json.dumps(names).encode()):
                 with self.assertRaises(ValueError):cue.entries(self.pak,'../../../')
+
+
+    def test_cue_virtual_root_roundtrip(self):
+        cue=CueReader('/fake')
+        def response(command,source,*args):
+            if command=='list':return json.dumps(['/fixture.txt','Game/Textures/T_Wall.uasset']).encode()
+            if command=='get':
+                self.assertEqual(args,('/fixture.txt',))
+                return b'payload'
+            if command=='types':
+                self.assertEqual(args,('/fixture.txt',))
+                return b'["UTexture2D"]'
+            self.fail('unexpected command')
+        with patch.object(cue,'_run',side_effect=response) as call:
+            self.assertEqual(cue.entries(self.pak,'../../../'),['fixture.txt','Game/Textures/T_Wall.uasset'])
+            self.assertEqual(cue.get(self.pak,'../../../','fixture.txt'),b'payload')
+            self.assertEqual(cue.types(self.pak,'fixture.txt'),['UTexture2D'])
+            self.assertEqual(call.call_count,3)
+            for invalid in ('/fixture.txt','../fixture.txt','missing'):
+                with self.assertRaises(ValueError):cue.get(self.pak,'../../../',invalid)
+            self.assertEqual(call.call_count,3)

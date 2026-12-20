@@ -55,26 +55,35 @@ class CueReader:
     def info(self,source):
         self.entries(source,'../../../')
         return '../../../','CUE4Parse-'+self.profile
-    def entries(self,source,mount):
+    def _index(self,source):
         stamp=fingerprint(Path(source));cache=(str(source),stamp)
-        if cache not in self._lists:
-            names=json.loads(self._run('list',source))
-            if not isinstance(names,list) or len(names)>2_000_000:raise ValueError('invalid CUE4Parse index')
-            seen=set()
-            for name in names:
-                if not isinstance(name,str):raise ValueError('invalid CUE4Parse path')
-                safe_entry(name)
-                if name.casefold() in seen:raise ValueError('duplicate or case-colliding CUE4Parse path')
-                seen.add(name.casefold())
-            if fingerprint(Path(source))!=stamp:raise ValueError('archive changed during inventory')
-            self._lists={cache:names}
-        return self._lists[cache]
+        cached=self._lists.get(cache)
+        if cached is not None:return cached
+        names=json.loads(self._run('list',source))
+        if not isinstance(names,list) or len(names)>2_000_000:raise ValueError('invalid CUE4Parse index')
+        seen=set();lookup={}
+        for raw in names:
+            if not isinstance(raw,str):raise ValueError('invalid CUE4Parse path')
+            # CUE4Parse's full-directory index can expose virtual root names
+            # with one leading slash. Never use this raw key as a disk path.
+            name=raw[1:] if raw.startswith('/') else raw
+            safe_entry(name)
+            if name.casefold() in seen:raise ValueError('duplicate or case-colliding CUE4Parse path')
+            seen.add(name.casefold())
+            lookup[name]=raw
+        if fingerprint(Path(source))!=stamp:raise ValueError('archive changed during inventory')
+        self._lists={cache:lookup}
+        return lookup
+    def entries(self,source,mount):
+        return list(self._index(source))
+    def _raw_name(self,source,name):
+        safe_entry(name)
+        try:return self._index(source)[name]
+        except KeyError:raise ValueError('CUE4Parse entry not present in validated index') from None
     def get(self,source,mount,name):
-        safe_entry(name)
-        return self._run('get',source,name)
+        return self._run('get',source,self._raw_name(source,name))
     def types(self,source,name):
-        safe_entry(name)
-        values=json.loads(self._run('types',source,name))
+        values=json.loads(self._run('types',source,self._raw_name(source,name)))
         if not isinstance(values,list) or len(values)>65536 or any(not isinstance(v,str) or not v.isidentifier() for v in values):
             raise ValueError('invalid CUE4Parse export metadata')
         return values

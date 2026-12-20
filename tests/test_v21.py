@@ -58,6 +58,17 @@ class V21(unittest.TestCase):
         self.assertEqual(row['metrics']['flip_mean'],0.)
 
 
+    def test_flip_exact_rgb_and_nonzero_difference(self):
+        if cpu._hq is None or not hasattr(cpu._hq,'nv_flip'):self.skipTest('FLIP unavailable')
+        a=Image.new('RGBA',(13,9),(51,167,231,255))
+        alpha=a.copy();alpha.putalpha(64)
+        changed=a.copy();changed.putpixel((12,8),(240,10,32,255))
+        for srgb in (False,True):
+            self.assertEqual(cpu.flip_error(a,a.copy(),srgb=srgb),{'flip_mean':0.,'flip_max':0.})
+            # FLIP measures RGB; alpha is covered by independent error gates.
+            self.assertEqual(cpu.flip_error(a,alpha,srgb=srgb),{'flip_mean':0.,'flip_max':0.})
+            self.assertGreater(cpu.flip_error(a,changed,srgb=srgb)['flip_max'],0.)
+
     def test_atlas_preflight_exact_but_protected(self):
         from lighting import atlas_preflight
         from test_optimizer import fixture

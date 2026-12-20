@@ -19,14 +19,12 @@ def readable_bytes(n):
         if n<1024 or unit=='TiB':return f'{n:.1f} {unit}' if unit!='B' else f'{int(n)} B'
         n/=1024
 
-def confirm_manual_key(value, authorized, current):
+def confirm_manual_key(value, current):
     """Validate a pending key; leave the previously accepted key untouched
     on failure. Empty input preserves that one-operation in-memory key."""
     from archive_key import ArchiveKey
     if not value.strip():return current
-    candidate=ArchiveKey(value)
-    if not authorized:raise PermissionError('AES authorization required')
-    return candidate
+    return ArchiveKey(value)
 
 
 class App(tk.Tk):
@@ -37,11 +35,11 @@ class App(tk.Tk):
         self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
         self.repak=tk.StringVar(value=resolve_binary('repak'))
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048');self.workers=tk.StringVar(value='0');self.target_savings=tk.StringVar(value='0')
-        self.archive_key=None;self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.advanced=tk.BooleanVar(value=False);self.permission=tk.BooleanVar(value=False)
+        self.archive_key=None;self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.advanced=tk.BooleanVar(value=False)
         self.cooked_script=tk.StringVar(value=bundled_cooked() or '');self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value=resolve_binary('retoc'));self.asset_filter=tk.StringVar(value='')
         self.progress=tk.DoubleVar(value=0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
-        self.messages=queue.Queue();self.stop=threading.Event();self.running=False;self.last_output=None
+        self.messages=queue.Queue();self.stop=threading.Event();self.running=False;self.closing=False;self.last_output=None
         self._style();self._build();self.after(80,self._poll)
         self.protocol('WM_DELETE_WINDOW',self._close)
 
@@ -92,7 +90,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.21.1  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.21.2  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -130,8 +128,7 @@ class App(tk.Tk):
         cb3.pack(anchor='w');self.controls.append(cb3)
         cb4=ttk.Checkbutton(config,text='Sabit texture / ara boyut (UE5.0 deneysel dahil)',variable=self.advanced)
         cb4.pack(anchor='w');self.controls.append(cb4)
-        auth=ttk.Checkbutton(config,text='Bu oyunun dosyalarını modifiye etme iznim var',variable=self.permission)
-        auth.pack(fill='x',pady=(3,8));self.controls.append(auth)
+        self._label(config,'Yalnızca değişikliğe izin verilen offline oyunlarda kullanın.',color=MUTED,size=9,wraplength=350).pack(fill='x',pady=(3,8))
 
         advanced=ttk.Button(config,text='Unreal ayarları ve AES-256',command=self._cooked_settings)
         advanced.pack(fill='x',pady=(5,0));self.controls.append(advanced)
@@ -204,7 +201,7 @@ class App(tk.Tk):
         self._label(box,'AES-256',size=14,bold=True).pack(fill='x')
         self._label(box,'Yalnızca sonraki işlem için • hex veya Base64',color=MUTED).pack(fill='x',pady=(6,8))
         keyline=tk.Frame(box,bg=PANEL);keyline.pack(fill='x')
-        value=tk.StringVar(dialog);visible=tk.BooleanVar(dialog);authorized=tk.BooleanVar(dialog)
+        value=tk.StringVar(dialog);visible=tk.BooleanVar(dialog)
         field=ttk.Entry(keyline,name='aes',textvariable=value,show='*',exportselection=False)
         field.pack(side='left',fill='x',expand=True)
         status=tk.StringVar(dialog)
@@ -219,13 +216,12 @@ class App(tk.Tk):
                 except ValueError:
                     status.set('64 hex karakter (0x isteğe bağlı) veya 32 baytlık Base64 girin.')
                 else:
-                    status.set('Biçim geçerli. Tamam ile devam edin.' if authorized.get() else
-                               'Biçim geçerli. Devam etmek için aşağıdaki yetki kutusunu işaretleyin.')
+                    status.set('Biçim geçerli. Tamam ile devam edin.')
             status_label.configure(fg=MUTED)
 
         def clear():
             self.archive_key=None
-            value.set('');authorized.set(False);visible.set(False)
+            value.set('');visible.set(False)
             field.configure(show='*')
 
         def close():
@@ -236,14 +232,10 @@ class App(tk.Tk):
             # Never silently ignore a click: validate again, and give the
             # user an actionable message without storing or logging the key.
             try:
-                candidate=confirm_manual_key(value.get(),authorized.get(),self.archive_key)
+                candidate=confirm_manual_key(value.get(),self.archive_key)
             except ValueError:
                 status.set('Geçersiz AES-256 anahtarı. 64 hex karakter veya 32 baytlık Base64 girin.')
                 status_label.configure(fg=RED);canvas.yview_moveto(0);field.focus_set()
-                dialog.bell();return
-            except PermissionError:
-                status.set('Devam etmek için arşivi okumaya yetkili olduğunuzu onaylayın.')
-                status_label.configure(fg=RED);canvas.yview_moveto(0);auth.focus_set()
                 dialog.bell();return
             if value.get().strip():self.status.set('AES anahtarı hazır. Bir sonraki işlemde kullanılacak.')
             self.archive_key=candidate
@@ -252,16 +244,14 @@ class App(tk.Tk):
         ttk.Checkbutton(keyline,name='reveal',text='Göster',variable=visible,
                         command=lambda:field.configure(show='' if visible.get() else '*')).pack(side='left')
         ttk.Button(keyline,name='clear_key',text='Sil',command=clear).pack(side='left')
-        auth=tk.Checkbutton(box,name='authorized',text='Bu anahtarla arşivi okumaya yetkiliyim. Çıktının şifresiz olacağını biliyorum.',
-                            variable=authorized,command=validate,bg=PANEL,fg=TEXT,activebackground=PANEL,
-                            activeforeground=TEXT,selectcolor=FIELD,anchor='w',justify='left',wraplength=460)
-        auth.pack(fill='x',pady=(0,12))
+        notice=self._label(box,'Yalnızca erişim izniniz olan arşivleri açın. Çıktı şifresizdir.',color=MUTED,size=9,wraplength=460,justify='left')
+        notice.pack(fill='x',pady=(0,12))
         def resize_body(event):
             canvas.itemconfigure(window,width=event.width)
             wrap=max(180,event.width-65)
-            auth.configure(wraplength=wrap);status_label.configure(wraplength=wrap)
+            notice.configure(wraplength=wrap);status_label.configure(wraplength=wrap)
         canvas.bind('<Configure>',resize_body)
-        value.trace_add('write',validate);authorized.trace_add('write',validate)
+        value.trace_add('write',validate)
         validate()
 
         self._label(box,'UE4-DDS-Tools (isteğe bağlı)',size=14,bold=True).pack(fill='x')
@@ -326,8 +316,6 @@ class App(tk.Tk):
         source=self.sources.get().strip()
         if not source or not Path(source).is_dir():
             messagebox.showerror('Oyun klasörü','Geçerli bir oyun klasörü seçin.');return
-        if build and not self.permission.get():
-            messagebox.showwarning('İzin gerekli','Yalnızca değişikliğe izin verilen offline oyunlarda patch oluşturun.');return
         if build and not self.destination.get().strip():
             messagebox.showerror('Çıktı','Çıktı klasörünü seçin.');return
         try:
@@ -369,7 +357,7 @@ class App(tk.Tk):
             except queue.Empty:break
             typ=e['type']
             if typ=='inventory':
-                self.metrics['pak'].set(str(e['counts']['.pak']))
+                self.metrics['pak'].set(str(e.get('pak_candidates',e['counts']['.pak'])))
                 self.metrics['dds'].set(str(e['counts']['.dds']))
                 self._append(f"{e['total']} iş; {e['counts']['.utoc']} IoStore TOC bulundu.")
             elif typ=='progress':
@@ -387,7 +375,7 @@ class App(tk.Tk):
                 self.metrics['saved'].set(readable_bytes(r['payload_saved_bytes']))
                 self.metrics['patches'].set(str(r['patches']))
                 if r['cancelled']: status='İptal edildi (tamamlanan çıktılar korundu).'
-                elif r['failed']:status=f"Tamamlandı — {len(r['failed'])} dosya/paket atlandı veya başarısız."
+                elif r['failed'] or r.get('unsupported'):status=f"Tamamlandı — {len(r['failed'])} hata, {len(r.get('unsupported',[]))} desteklenmeyen paket."
                 elif not r['changed']:status='Tamamlandı — uygun optimizasyon bulunamadı.'
                 else:status=f"Tamamlandı — {r['changed']} texture, {r['patches']} patch."
                 self.status.set(status);self.detail.configure(text='Sonuçlar hazır.')
@@ -401,6 +389,7 @@ class App(tk.Tk):
                 if r['output']:self._append('Rapor: '+str(Path(r['output'])/'report.json'))
             elif typ=='error':
                 self._busy(False);self.status.set('İşlem başarısız');self.detail.configure(text=e['message']);self._append(e['message'],'error')
+        if self.closing and not self.running:self.destroy();return
         self.after(80,self._poll)
 
     def _cancel(self):
@@ -413,8 +402,8 @@ class App(tk.Tk):
 
     def _close(self):
         if self.running:
-            if messagebox.askyesno('İşlem çalışıyor','İşlemi iptal edip güvenli şekilde durmasını beklemek ister misiniz?'):
-                self._cancel()
+            self.closing=True
+            self._cancel()
             return
         self.destroy()
 

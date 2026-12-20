@@ -49,6 +49,28 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(report['counts']['.utoc'],1)
         self.assertEqual(report['counts']['.uasset'],1)
         self.assertIn('header_error',report['iostore'][0])
+    def test_skip_engine_resources_and_protected_paks(self):
+        for rel in ('Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef.pak',
+                    'Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/en-US.pak',
+                    'Engine/Programs/CrashReportClient/Content/Paks/misc.pak'):
+            p=self.game/rel;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'not game')
+        signed=self.game/'b1/Content/Paks/pakchunk0-Windows.pak'
+        signed.parent.mkdir(parents=True);signed.write_bytes(b'original signed')
+        signed.with_suffix('.SIG').write_bytes(b'signature')
+        paired=signed.with_name('pakchunk1-Windows.pak')
+        paired.write_bytes(b'paired');paired.with_suffix('.UCAS').write_bytes(b'payload')
+        events=[]
+        r=run_game(self.game,max_size=32,adapter=self.fake,notify=events.append)
+        self.assertEqual(r['counts']['.pak'],6)
+        self.assertEqual(len(r['ignored']),3)
+        self.assertEqual(len(r['unsupported']),2)
+        self.assertEqual(r['failed'],[])
+        self.assertEqual(r['changed'],2)
+        self.assertEqual(events[0]['pak_candidates'],1)
+        self.assertEqual(signed.read_bytes(),b'original signed')
+        self.assertTrue(any('signed PAK' in e.get('message','') for e in events))
+        self.assertTrue(any('IoStore-associated' in e.get('message','') for e in events))
+
     def test_discover_no_symlink(self):
         (self.game/'alias.dds').symlink_to(self.dds)
         self.assertEqual(len(discover(self.game)),2)

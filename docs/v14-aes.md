@@ -2,7 +2,7 @@
 
 Open **Unreal ayarları ve AES-256**. Enter 64 hex digits (optional 0x prefix)
 or Base64 encoding of 32 bytes. Göster toggles visibility. Sil clears the
-pending key. Confirm authorization and press Tamam. Each scan or build consumes
+pending key. Press Tamam. Only use archives you are authorized to access. Each scan or build consumes
 the key, including failed attempts. Enter it again after a dry run. For IoStore
 also select the exact engine version and a narrow texture filter.
 

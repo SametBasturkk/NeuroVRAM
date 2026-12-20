@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from dds import parse
 from neurovram import choose,write_new,PROFILES
-from pak import Repak,optimize_archive,LIMIT,digest,fingerprint,worker_count
+from pak import Repak,optimize_archive,LIMIT,digest,fingerprint,worker_count,pak_protection_reason
 from ue5 import probe_utoc
 
 def discover(root):
@@ -22,6 +22,16 @@ def discover(root):
             if not path.resolve().is_relative_to(root):continue
             paths.append(path)
     return paths
+
+def non_game_pak(path):
+    """Known bundled browser and crash reporter archives are not game assets."""
+    parts=tuple(p.casefold() for p in Path(path).parts)
+    if 'cef3' in parts and 'thirdparty' in parts:
+        return 'CEF browser resource archive (not an Unreal game PAK)'
+    if 'crashreportclient' in parts and 'programs' in parts:
+        return 'CrashReportClient archive (not game content)'
+    return None
+
 
 def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,
              repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None,workers=0,target_saved_bytes=0,archive_key=None):
@@ -56,18 +66,37 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
     # Treat each IoStore directory as one composite job, not one package per TOC.
     if iostore_dirs:
         jobs=[p for p in jobs if not (p.suffix.lower()=='.pak' and p.parent in iostore_dirs and p.with_suffix('.utoc').exists())]
+    ignored=[];unsupported=[];eligible=[]
+    for path in jobs:
+        if path.suffix.lower()=='.pak':
+            label=path.relative_to(root).as_posix()
+            reason=non_game_pak(label)
+            if reason:
+                ignored.append({'file':label,'reason':reason});continue
+            try:reason=pak_protection_reason(path)
+            except OSError:reason=None # let the ordinary reader report the error
+            if reason:
+                unsupported.append({'file':label,'reason':reason});continue
+        eligible.append(path)
+    jobs=eligible
     jobs.extend(iostore_dirs)
     counts={ext:sum(p.suffix.lower()==ext for p in assets) for ext in {'.pak','.dds','.utoc','.ucas','.uasset','.ubulk','.uexp','.uptnl'}}
     report={'source':str(root),'output':None,'profile':profile,'max_size':max_size,
             'dry_run':out is None,'workers':workers,'counts':counts,'packages':[],'loose':[],
-            'iostore':[],'iostore_jobs':[],'cooked':[],'failed':[],'changed':0,'payload_saved_bytes':0,'patches':0,
+            'iostore':[],'iostore_jobs':[],'cooked':[],'failed':[],'ignored':ignored,'unsupported':unsupported,'changed':0,'payload_saved_bytes':0,'patches':0,
             'cooked_in_pak':0,'cancelled':False}
     if out:
         out.mkdir(parents=True,exist_ok=True)
         session=Path(tempfile.mkdtemp(prefix='NeuroVRAM-',dir=out))
         report['output']=str(session)
     else:session=None
-    event(type='inventory',counts=counts,total=len(jobs))
+    event(type='inventory',counts=counts,total=len(jobs),pak_candidates=sum(p.suffix.lower()=='.pak' for p in jobs))
+    if ignored:event(type='detail',message=f'{len(ignored)} browser/crash reporter PAK archives excluded (not game textures).')
+    for reason in sorted({row['reason'] for row in unsupported}):
+        count=sum(row['reason']==reason for row in unsupported)
+        event(type='detail',message=f'{count} PAK: {reason}')
+    if unsupported and not counts['.utoc']:
+        event(type='detail',message='No IoStore TOC detected. An AES key does not replace a valid archive signature or missing TOC.')
     for toc in (p for p in assets if p.suffix.lower()=='.utoc'):
         if stopped():break
         try: row=probe_utoc(toc)
@@ -183,5 +212,5 @@ def main():
         report=run_game(a.source,a.output,archive_key=key,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers,target_saved_bytes=a.target_saved_mib*1024**2)
     except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
     print(json.dumps(report,indent=2))
-    return 2 if report['failed'] else 0
+    return 2 if report['failed'] or report['unsupported'] else 0
 if __name__=='__main__':raise SystemExit(main())

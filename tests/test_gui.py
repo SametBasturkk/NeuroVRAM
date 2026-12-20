@@ -10,12 +10,11 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(readable_bytes(1024**2),'1.0 MiB')
     def test_manual_key_confirmation(self):
         raw=os.urandom(32)
-        with self.assertRaises(ValueError):confirm_manual_key('bad',True,None)
-        with self.assertRaises(PermissionError):confirm_manual_key(raw.hex(),False,None)
-        key=confirm_manual_key(raw.hex(),True,None)
+        with self.assertRaises(ValueError):confirm_manual_key('bad',None)
+        key=confirm_manual_key(raw.hex(),None)
         self.assertEqual(key.pipe(),raw.hex().encode())
-        self.assertIs(confirm_manual_key('',False,key),key)
-        self.assertIsNone(confirm_manual_key('',False,None))
+        self.assertIs(confirm_manual_key('',key),key)
+        self.assertIsNone(confirm_manual_key('',None))
 
     @unittest.skipUnless(os.environ.get('DISPLAY'),'X11 display unavailable')
     def test_desktop_smoke(self):
@@ -49,7 +48,7 @@ class GuiTests(unittest.TestCase):
             field=controls['aes']
             confirm=controls['confirm']
             self.assertTrue(bool(field.cget('show')))
-            # Keep the button clickable even for invalid or unauthorized
+            # Keep the button clickable even for invalid
             # input; it must visibly reject, not silently do nothing.
             field.insert(0,'invalid')
             self.assertTrue(confirm.instate(['!disabled']))
@@ -59,14 +58,11 @@ class GuiTests(unittest.TestCase):
             field.delete(0,'end')
             raw=os.urandom(32)
             field.insert(0,raw.hex())
-            confirm.invoke()
-            self.assertTrue(confirm.winfo_exists())
-            self.assertIsNone(app.archive_key)
             controls['reveal'].invoke()
             self.assertFalse(bool(field.cget('show')))
             controls['reveal'].invoke()
             self.assertTrue(bool(field.cget('show')))
-            controls['authorized'].invoke()
+            self.assertNotIn('authorized',controls)
             self.assertTrue(confirm.instate(['!disabled']))
             confirm.invoke()
             self.assertFalse(confirm.winfo_exists())

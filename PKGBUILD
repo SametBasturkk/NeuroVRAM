@@ -1,6 +1,6 @@
 # NeuroVRAM: one native Arch/CachyOS package; external tools are compiled in-tree.
 pkgname=neurovram
-pkgver=0.21.1
+pkgver=0.21.2
 pkgrel=1
 pkgdesc='Offline game texture optimizer with bundled Unreal PAK and IoStore tools'
 arch=('x86_64')

@@ -179,6 +179,19 @@ def bounded_map(fn,jobs,workers,stop,*,weight=None):
             stop.set()
             for future,_ in pending:future.cancel()
 
+def pak_protection_reason(source):
+    """Detect signature or IoStore companion files (including Windows casing).
+    The presence of a sidecar is not an authorization prompt."""
+    source=Path(source)
+    names={p.name.casefold() for p in source.parent.iterdir()}
+    stem=source.stem.casefold()
+    if stem+'.sig' in names or source.name.casefold()+'.sig' in names:
+        return 'signed PAK (.sig sidecar); signature verification/repacking unsupported'
+    if stem+'.utoc' in names or stem+'.ucas' in names:
+        return 'IoStore-associated PAK; use the IoStore container adapter'
+    return None
+
+
 def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0,target_saved_bytes=0):
     from neurovram import choose
     source=Path(source)
@@ -188,8 +201,8 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     from diskcache import forbid_source
     forbid_source(source.parent)
     # Signed or potentially paired cooked package sets are not safe patch targets.
-    if any(source.with_suffix(ext).exists() for ext in ('.sig','.utoc','.ucas')):
-        raise ValueError('signed or IoStore-associated PAK is unsupported')
+    reason=pak_protection_reason(source)
+    if reason:raise ValueError(reason)
     output=Path(output).absolute() if output else None
     if output:
         if output.suffix.lower()!='.pak' or output.exists() or output.is_symlink():

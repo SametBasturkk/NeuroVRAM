@@ -19,6 +19,16 @@ def readable_bytes(n):
         if n<1024 or unit=='TiB':return f'{n:.1f} {unit}' if unit!='B' else f'{int(n)} B'
         n/=1024
 
+def confirm_manual_key(value, authorized, current):
+    """Validate a pending key; leave the previously accepted key untouched
+    on failure. Empty input preserves that one-operation in-memory key."""
+    from archive_key import ArchiveKey
+    if not value.strip():return current
+    candidate=ArchiveKey(value)
+    if not authorized:raise PermissionError('AES authorization required')
+    return candidate
+
+
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -82,7 +92,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.21  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.21.1  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -173,9 +183,87 @@ class App(tk.Tk):
         self.profile_hint.configure(text=PROFILE_INFO[code])
 
     def _cooked_settings(self):
-        dialog=tk.Toplevel(self);dialog.title('Unreal cooked texture desteği')
-        dialog.configure(bg=PANEL);dialog.transient(self);dialog.grab_set();dialog.geometry('700x660')
-        box=tk.Frame(dialog,bg=PANEL,padx=20,pady=15);box.pack(fill='both',expand=True)
+        from archive_key import ArchiveKey
+        dialog=tk.Toplevel(self);dialog.title('Unreal ayarları ve AES-256')
+        dialog.configure(bg=PANEL);dialog.transient(self)
+        dialog.minsize(420,340)
+        # Keep action buttons outside the scrollable area: high DPI and
+        # smaller displays must never hide the confirmation or cancel button.
+        buttons=tk.Frame(dialog,bg=PANEL,padx=16,pady=12)
+        buttons.pack(side='bottom',fill='x')
+        scroll_area=tk.Frame(dialog,bg=PANEL);scroll_area.pack(fill='both',expand=True)
+        canvas=tk.Canvas(scroll_area,bg=PANEL,highlightthickness=0)
+        scroll=ttk.Scrollbar(scroll_area,orient='vertical',command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
+        box=tk.Frame(canvas,bg=PANEL,padx=20,pady=15)
+        window=canvas.create_window((0,0),window=box,anchor='nw')
+        box.bind('<Configure>',lambda _:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda event:canvas.itemconfigure(window,width=event.width))
+
+        self._label(box,'AES-256',size=14,bold=True).pack(fill='x')
+        self._label(box,'Yalnızca sonraki işlem için • hex veya Base64',color=MUTED).pack(fill='x',pady=(6,8))
+        keyline=tk.Frame(box,bg=PANEL);keyline.pack(fill='x')
+        value=tk.StringVar(dialog);visible=tk.BooleanVar(dialog);authorized=tk.BooleanVar(dialog)
+        field=ttk.Entry(keyline,name='aes',textvariable=value,show='*',exportselection=False)
+        field.pack(side='left',fill='x',expand=True)
+        status=tk.StringVar(dialog)
+        status_label=self._label(box,var=status,color=MUTED,wraplength=460,justify='left')
+        status_label.pack(fill='x',pady=(7,5))
+
+        def validate(*_):
+            if not value.get().strip():
+                status.set('Anahtar hazır (yalnızca sonraki işlem).' if self.archive_key else 'Anahtar isteğe bağlı.')
+            else:
+                try:ArchiveKey(value.get())
+                except ValueError:
+                    status.set('64 hex karakter (0x isteğe bağlı) veya 32 baytlık Base64 girin.')
+                else:
+                    status.set('Biçim geçerli. Tamam ile devam edin.' if authorized.get() else
+                               'Biçim geçerli. Devam etmek için aşağıdaki yetki kutusunu işaretleyin.')
+            status_label.configure(fg=MUTED)
+
+        def clear():
+            self.archive_key=None
+            value.set('');authorized.set(False);visible.set(False)
+            field.configure(show='*')
+
+        def close():
+            value.set('')
+            dialog.destroy()
+
+        def accept():
+            # Never silently ignore a click: validate again, and give the
+            # user an actionable message without storing or logging the key.
+            try:
+                candidate=confirm_manual_key(value.get(),authorized.get(),self.archive_key)
+            except ValueError:
+                status.set('Geçersiz AES-256 anahtarı. 64 hex karakter veya 32 baytlık Base64 girin.')
+                status_label.configure(fg=RED);canvas.yview_moveto(0);field.focus_set()
+                dialog.bell();return
+            except PermissionError:
+                status.set('Devam etmek için arşivi okumaya yetkili olduğunuzu onaylayın.')
+                status_label.configure(fg=RED);canvas.yview_moveto(0);auth.focus_set()
+                dialog.bell();return
+            if value.get().strip():self.status.set('AES anahtarı hazır. Bir sonraki işlemde kullanılacak.')
+            self.archive_key=candidate
+            close()
+
+        ttk.Checkbutton(keyline,name='reveal',text='Göster',variable=visible,
+                        command=lambda:field.configure(show='' if visible.get() else '*')).pack(side='left')
+        ttk.Button(keyline,name='clear_key',text='Sil',command=clear).pack(side='left')
+        auth=tk.Checkbutton(box,name='authorized',text='Bu anahtarla arşivi okumaya yetkiliyim. Çıktının şifresiz olacağını biliyorum.',
+                            variable=authorized,command=validate,bg=PANEL,fg=TEXT,activebackground=PANEL,
+                            activeforeground=TEXT,selectcolor=FIELD,anchor='w',justify='left',wraplength=460)
+        auth.pack(fill='x',pady=(0,12))
+        def resize_body(event):
+            canvas.itemconfigure(window,width=event.width)
+            wrap=max(180,event.width-65)
+            auth.configure(wraplength=wrap);status_label.configure(wraplength=wrap)
+        canvas.bind('<Configure>',resize_body)
+        value.trace_add('write',validate);authorized.trace_add('write',validate)
+        validate()
+
         self._label(box,'UE4-DDS-Tools (isteğe bağlı)',size=14,bold=True).pack(fill='x')
         self._label(box,'Güvenilen src/main.py dosyası ve oyunun doğrulanmış UE sürümü.',color=MUTED).pack(fill='x',pady=(6,12))
         line=tk.Frame(box,bg=PANEL);line.pack(fill='x')
@@ -196,52 +284,25 @@ class App(tk.Tk):
         ttk.Button(rtl,text='Seç',command=select_retoc).pack(side='left',padx=(7,0))
         self._label(box,'Texture yol filtresi (ör. /Textures/T_Rock; büyük/küçük harf duyarlı)',color=MUTED).pack(fill='x')
         ttk.Entry(box,textvariable=self.asset_filter).pack(fill='x',pady=(3,0))
-        from archive_key import ArchiveKey
-        self._label(box,'AES-256 • Yalnızca sonraki işlem için (hex veya Base64)',color=MUTED).pack(fill='x',pady=(12,4))
-        keyline=tk.Frame(box,bg=PANEL);keyline.pack(fill='x')
-        value=tk.StringVar(dialog)
-        visible=tk.BooleanVar(dialog)
-        authorized=tk.BooleanVar(dialog)
-        field=ttk.Entry(keyline,name='aes',textvariable=value,show='*',exportselection=False)
-        field.pack(side='left',fill='x',expand=True)
-        status=tk.StringVar(dialog)
-        def validate(*_):
-            valid=True
-            message='Anahtar hazır' if self.archive_key else 'Anahtar isteğe bağlı'
-            if value.get():
-                try:
-                    ArchiveKey(value.get())
-                    message='Biçim geçerli. Anahtar arşiv okunurken doğrulanacak.'
-                except ValueError:
-                    valid=False
-                    message='64 hex karakter (0x isteğe bağlı) veya 32 baytlık Base64 girin.'
-            status.set(message)
-            enabled=valid and (not value.get() or authorized.get())
-            done.configure(state='normal' if enabled else 'disabled')
-        def clear():
-            self.archive_key=None
-            value.set('')
-            authorized.set(False)
-            visible.set(False)
-            field.configure(show='*')
-        def accept():
-            if value.get():
-                if not authorized.get():return
-                self.archive_key=ArchiveKey(value.get())
-            value.set('')
-            dialog.destroy()
-        ttk.Checkbutton(keyline,name='reveal',text='Göster',variable=visible,
-                        command=lambda:field.configure(show='' if visible.get() else '*')).pack(side='left')
-        ttk.Button(keyline,text='Sil',command=clear).pack(side='left')
-        ttk.Label(box,textvariable=status).pack(anchor='w')
-        ttk.Checkbutton(box,name='authorized',text='Bu anahtarla arşivi okumaya yetkiliyim. Çıktının şifresiz olacağını biliyorum.',
-                        variable=authorized,command=validate).pack(anchor='w')
-        buttons=tk.Frame(box,bg=PANEL);buttons.pack(fill='x',pady=(13,0))
-        ttk.Button(buttons,text='Devre dışı bırak',command=lambda:(clear(),self.ue_version.set(''),self.asset_filter.set(''),dialog.destroy())).pack(side='left')
+        def disable():
+            clear();self.ue_version.set('');self.asset_filter.set('');close()
+        ttk.Button(buttons,text='Devre dışı bırak',command=disable).pack(side='left')
         done=ttk.Button(buttons,name='confirm',text='Tamam',style='Primary.TButton',command=accept)
         done.pack(side='right')
-        value.trace_add('write',validate)
-        validate()
+        ttk.Button(buttons,text='Vazgeç',command=close).pack(side='right',padx=(0,7))
+        dialog.bind('<Return>',lambda _:(accept(),'break')[1])
+        dialog.bind('<Escape>',lambda _:(close(),'break')[1])
+        dialog.protocol('WM_DELETE_WINDOW',close)
+        dialog.bind('<Button-4>',lambda _:canvas.yview_scroll(-3,'units'))
+        dialog.bind('<Button-5>',lambda _:canvas.yview_scroll(3,'units'))
+        dialog.bind('<MouseWheel>',lambda event:canvas.yview_scroll(-1 if event.delta>0 else 1,'units'))
+        dialog.update_idletasks()
+        width=min(700,max(420,dialog.winfo_screenwidth()-80))
+        height=min(max(420,box.winfo_reqheight()+buttons.winfo_reqheight()+12),
+                   max(340,dialog.winfo_screenheight()-100))
+        dialog.geometry(f'{width}x{height}')
+        dialog.grab_set()
+        field.focus_set()
     def _choose_dir(self,var):
         value=filedialog.askdirectory(parent=self)
         if value:var.set(value)

@@ -9,6 +9,7 @@ from cue_reader import CueReader,pak_layout
 from archive_key import ArchiveKey
 from pak import Repak
 from scripts.encrypted_fixture import pak_index
+from scripts.wukong_fixture import single_entry_wukong
 
 p=argparse.ArgumentParser();p.add_argument('--reader',required=True);p.add_argument('--repak',required=True)
 a=p.parse_args()
@@ -20,10 +21,10 @@ with tempfile.TemporaryDirectory() as t:
     assert cue.entries(pak,'../../../')==['fixture.txt']
     assert cue.get(pak,'../../../','fixture.txt')==payload
     # Structural compatibility fixture, NOT a real Wukong game archive.
-    raw=pak.read_bytes()
-    footer=raw[-221:]
+    modern=root/'modern.pak'
+    Repak(a.repak).pack(src,modern,'../../../','V11')
     custom=root/'custom.pak'
-    custom.write_bytes(raw[:-221]+footer[:25]+b'\0\0'+footer[25:])
+    custom.write_bytes(single_entry_wukong(modern.read_bytes(),payload))
     assert pak_layout(custom)=='wukong'
     alternate=CueReader(Path(a.reader).resolve(),profile='wukong')
     assert alternate.entries(custom,'../../../')==['fixture.txt']

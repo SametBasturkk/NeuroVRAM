@@ -1,4 +1,6 @@
+import hashlib
 import json
+import shutil
 import struct
 import tempfile
 import unittest
@@ -7,7 +9,8 @@ from unittest.mock import patch
 from archive_key import ArchiveKey
 from batch import run_game
 from cue_reader import CueReader,pak_layout,select_usmap
-from pak import optimize_archive
+from pak import Repak,optimize_archive
+from scripts.wukong_fixture import single_entry_wukong
 from test_optimizer import fixture
 from test_pak import FakeRepak
 
@@ -25,6 +28,30 @@ class V22(unittest.TestCase):
         struct.pack_into('<QQ',footer,27,8,1000)
         self.pak.write_bytes(bytes(32)+footer)
         self.assertIsNone(pak_layout(self.pak))
+    @unittest.skipUnless(shutil.which('repak') or (Path(__file__).resolve().parents[1]/'bin/repak').is_file(), 'repak required')
+    def test_wukong_modern_fixture(self):
+        src=self.root/'input';src.mkdir()
+        payload=b'neurovram test data'
+        (src/'fixture.txt').write_bytes(payload)
+        plain=self.root/'plain.pak'
+        Repak().pack(src,plain,'../../../','V11')
+        raw=plain.read_bytes()
+        custom=single_entry_wukong(raw,payload)
+        self.pak.write_bytes(custom)
+        self.assertEqual(pak_layout(self.pak),'wukong')
+        footer=custom[-223:]
+        offset,size=struct.unpack_from('<QQ',footer,27)
+        self.assertEqual(offset,54+len(payload))
+        self.assertEqual(custom[54:offset],payload)
+        primary=custom[offset:offset+size]
+        self.assertEqual(hashlib.sha1(primary).digest(),footer[43:63])
+        pos=4+struct.unpack_from('<I',primary)[0]+12
+        for _ in range(2):
+            start,length=struct.unpack_from('<QQ',primary,pos+4)
+            self.assertEqual(hashlib.sha1(custom[start:start+length]).digest(),primary[pos+20:pos+40])
+            pos+=40
+        self.assertEqual(plain.read_bytes(),raw)
+        with self.assertRaises(ValueError):single_entry_wukong(raw,b'bad')
     def test_fallback_analysis_no_patch(self):
         class Broken(FakeRepak):
             def info(self,p):raise RuntimeError('unsupported')

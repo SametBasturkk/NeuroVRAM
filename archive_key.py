@@ -42,8 +42,9 @@ LIMITED_EXEC = """
 import os, resource, sys
 limit = int(sys.argv[1])
 resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
-if sys.argv[3] == '--aes-stdin':
+if sys.argv[3] == '--aes-stdin' or os.path.basename(sys.argv[2]) == 'cue-reader':
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
+    if sys.argv[3] == '--aes-stdin':
+        resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
 os.execvp(sys.argv[2], sys.argv[2:])
 """

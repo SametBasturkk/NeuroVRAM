@@ -35,7 +35,7 @@ class App(tk.Tk):
         self.sources=tk.StringVar();self.destination=tk.StringVar(value=str(Path.home()/'NeuroVRAM-output'))
         self.repak=tk.StringVar(value=resolve_binary('repak'))
         self.profile=tk.StringVar(value='balanced');self.size=tk.StringVar(value='2048');self.workers=tk.StringVar(value='0');self.target_savings=tk.StringVar(value='0')
-        self.archive_key=None;self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.advanced=tk.BooleanVar(value=False)
+        self.usmap=tk.StringVar(value='');self.oodle=tk.StringVar(value='');self.archive_key=None;self.bc1=tk.BooleanVar(value=False);self.cooked_bc1=tk.BooleanVar(value=False);self.adaptive=tk.BooleanVar(value=False);self.advanced=tk.BooleanVar(value=False)
         self.cooked_script=tk.StringVar(value=bundled_cooked() or '');self.ue_version=tk.StringVar(value='');self.retoc=tk.StringVar(value=resolve_binary('retoc'));self.asset_filter=tk.StringVar(value='')
         self.progress=tk.DoubleVar(value=0);self.status=tk.StringVar(value='Oyun klasörünü seçin.')
         self.metrics={k:tk.StringVar(value='—') for k in ('pak','dds','saved','patches')}
@@ -90,7 +90,7 @@ class App(tk.Tk):
         header=tk.Frame(mast,bg=BG);header.pack(side='left')
         self._label(header,'NeuroVRAM',size=24,bold=True,bg=BG).pack(fill='x')
         self._label(header,'Offline Game Texture Optimizer',size=10,color=MUTED,bg=BG).pack(fill='x')
-        self._label(mast,'v0.21.2  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
+        self._label(mast,'v0.22.0  /  Linux CPU',color=ACCENT,bg=BG,bold=True).pack(side='right')
 
         body=tk.Frame(self,bg=BG,padx=25);body.pack(fill='both',expand=True)
         body.columnconfigure(0,minsize=390,weight=0);body.columnconfigure(1,weight=1);body.rowconfigure(0,weight=1)
@@ -264,6 +264,14 @@ class App(tk.Tk):
         ttk.Button(line,text='Seç',command=select).pack(side='left',padx=(7,0))
         self._label(box,'UE sürümü (tahmin etmeyin)',color=MUTED).pack(fill='x',pady=(12,5))
         ttk.Combobox(box,textvariable=self.ue_version,values=tuple([f'4.{i}' for i in range(28)]+[f'5.{i}' for i in range(5)]),state='readonly').pack(fill='x')
+        for label,var,pattern in (('USMAP (boş = otomatik)',self.usmap,'*.usmap'),('Oodle Linux kütüphanesi (isteğe bağlı)',self.oodle,'*.so*')):
+            self._label(box,label,color=MUTED).pack(fill='x',pady=(10,4))
+            line=tk.Frame(box,bg=PANEL);line.pack(fill='x')
+            ttk.Entry(line,textvariable=var).pack(side='left',fill='x',expand=True)
+            def pick(v=var,pat=pattern):
+                path=filedialog.askopenfilename(parent=dialog,filetypes=[('Dosya',pat),('Tümü','*')])
+                if path:v.set(path)
+            ttk.Button(line,text='Seç',command=pick).pack(side='left',padx=(7,0))
         self._label(box,'IoStore / Zen (deneysel)',size=12,bold=True).pack(fill='x',pady=(16,5))
         self._label(box,'retoc (paket sürümü otomatik seçilir; filtre girerek etkinleştirin)',color=MUTED).pack(fill='x')
         rtl=tk.Frame(box,bg=PANEL);rtl.pack(fill='x',pady=(3,8))
@@ -335,6 +343,8 @@ class App(tk.Tk):
                     messagebox.showerror('AES-256','AES için paketle gelen repak ve retoc araçlarını kullanın.')
                     return
                 config[tool]=trusted
+        config['usmap']=self.usmap.get().strip() or None
+        config['oodle']=self.oodle.get().strip() or None
         config['archive_key']=self.archive_key
         self.archive_key=None
         self.stop.clear();self.last_output=None;self.open_output.configure(state='disabled')
@@ -378,6 +388,8 @@ class App(tk.Tk):
                 elif r['failed'] or r.get('unsupported'):status=f"Tamamlandı — {len(r['failed'])} hata, {len(r.get('unsupported',[]))} desteklenmeyen paket."
                 elif not r['changed']:status='Tamamlandı — uygun optimizasyon bulunamadı.'
                 else:status=f"Tamamlandı — {r['changed']} texture, {r['patches']} patch."
+                if r.get('read_only'):
+                    self._append(f"Salt okunur: {len(r['read_only'])} PAK; teorik kazanç {readable_bytes(r['read_only_candidate_bytes'])}; patch yok.")
                 self.status.set(status);self.detail.configure(text='Sonuçlar hazır.')
                 self._append(status)
                 if r['counts']['.utoc'] and not r.get('iostore_jobs'):

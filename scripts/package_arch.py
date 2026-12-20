@@ -12,13 +12,15 @@ import tempfile
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.21.2-1'
+VERSION='0.22.0-1'
 
-def package(bundle,output):
+def package(bundle,output,*,core_only=False):
     bundle=Path(bundle).resolve();output=Path(output).resolve()
     if output.exists():raise ValueError('output exists')
     for p in ('gui.py','bin/repak','bin/retoc','vendor/ue4-dds-tools/src/main.py'):
         if not (bundle/p).is_file():raise ValueError('incomplete bundle: '+p)
+    if not core_only and not (bundle/'bin/cue-reader').is_file():
+        raise ValueError('full v0.22 package requires a built CUE4Parse reader')
     output.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='neuro-pkg-',dir=output.parent) as tmp:
         work=Path(tmp);root=work/'root';opt=root/'opt/neurovram';opt.parent.mkdir(parents=True)
@@ -45,6 +47,10 @@ depend = python-pillow
 depend = tk
 depend = glibc
 depend = gcc-libs
+depend = icu
+depend = openssl
+depend = krb5
+depend = zlib
 ''')
         candidate=work/'neurovram.pkg.tar.zst'
         subprocess.run(['tar','--owner=0','--group=0','--numeric-owner','--zstd',
@@ -57,5 +63,6 @@ depend = gcc-libs
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('bundle');p.add_argument('output')
+    p.add_argument('--core-only',action='store_true',help='local regression package without CUE4Parse')
     a=p.parse_args()
-    print(package(a.bundle,a.output))
+    print(package(a.bundle,a.output,core_only=a.core_only))

@@ -43,8 +43,9 @@ def chunk_rows(blob):
     return rows
 
 class Retoc:
-    def __init__(self,executable=None,timeout=1200,*,archive_key=None):
+    def __init__(self,executable=None,timeout=1200,*,archive_key=None,oodle=None):
         self.archive_key=archive_key
+        self.oodle=oodle
         from toolchain import resolve_binary
         self.executable=resolve_binary('retoc',executable);self.timeout=timeout;self.workers=1
     def run(self,*args,cwd=None):
@@ -52,9 +53,11 @@ class Retoc:
         secret=self.archive_key.pipe() if self.archive_key is not None and args[0] not in {'pack','to-zen'} else None
         flags=['--aes-stdin'] if secret else []
         from archive_key import LIMITED_EXEC
+        env=dict(os.environ,RAYON_NUM_THREADS=str(self.workers))
+        if self.oodle:env['NEUROVRAM_OODLE_LIBRARY']=str(self.oodle)
         with tempfile.TemporaryFile() as out,tempfile.TemporaryFile() as err:
             result=subprocess.run([sys.executable,'-c',LIMITED_EXEC,str(MAX_EXPORT),self.executable,*flags,*map(str,args)],input=secret,
-                cwd=cwd,stdout=out,stderr=err,timeout=self.timeout,env=dict(os.environ,RAYON_NUM_THREADS=str(self.workers)))
+                cwd=cwd,stdout=out,stderr=err,timeout=self.timeout,env=env)
             if result.returncode:
                 if secret:raise ValueError('retoc rejected container or AES key')
                 err.seek(0,os.SEEK_END);n=err.tell();err.seek(max(0,n-4000))

@@ -55,3 +55,5 @@ v0.17 adds guarded BGRA8 to BC7 retargeting.
 - ICBC (MIT), https://github.com/castano/icbc/tree/f06e053377feaaa1fe6d433459f625622f8081d9 (unmodified header, baseline SIMD).
 - FLIP (BSD-3-Clause), https://github.com/NVlabs/flip/tree/6540b718977062a930874cd054e82b866a2e8a70 (unmodified CPU header).
 - Paksmith (MIT), https://github.com/r6e/paksmith/tree/e757041fcb109ac24404fe1fb13b4b0d17d7cb5f (virtual texture header/dispatch reference; independent bounded read-only Python implementation, no Rust integration).
+
+- v0.22 CUE4Parse 1.2.2.202612 (Apache-2.0), https://github.com/FabianFG/CUE4Parse/releases/tag/1.2.2.202612; pinned official NuGet release SHA-256 in scripts/build_cue.py. License under native/cue-reader. Dependency notices and package manifests are collected at build time; transitive license audit still pending actual restore. No proprietary Oodle binary bundled or downloaded at runtime.

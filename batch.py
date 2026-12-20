@@ -34,7 +34,7 @@ def non_game_pak(path):
 
 
 def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,
-             repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None,workers=0,target_saved_bytes=0,archive_key=None):
+             repak=None,adapter=None,notify=None,cancel=None,cooked_tool=None,ue_version=None,cooked_tools=None,retoc=None,asset_filter=None,iostore_adapter=None,workers=0,target_saved_bytes=0,archive_key=None,usmap=None,oodle=None):
     from toolchain import bundled_cooked,resolve_binary
     cooked_tool=cooked_tool or (bundled_cooked() if ue_version and not cooked_tools else None)
     repak=resolve_binary('repak',repak)
@@ -60,13 +60,15 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         if notify:notify(kwargs)
     def stopped():
         return bool(cancel and cancel())
+    from cue_reader import select_usmap,select_oodle
+    mapping=select_usmap(root,usmap);codec=select_oodle(oodle)
     assets=discover(root)
     jobs=[p for p in assets if p.suffix.lower() in ({'.pak','.dds','.uasset'} if cooked_tools else {'.pak','.dds'})]
     iostore_dirs=sorted({p.parent for p in assets if p.suffix.lower()=='.utoc'}) if (retoc or iostore_adapter) else []
     # Treat each IoStore directory as one composite job, not one package per TOC.
     if iostore_dirs:
         jobs=[p for p in jobs if not (p.suffix.lower()=='.pak' and p.parent in iostore_dirs and p.with_suffix('.utoc').exists())]
-    ignored=[];unsupported=[];eligible=[]
+    ignored=[];unsupported=[];eligible=[];read_only={}
     for path in jobs:
         if path.suffix.lower()=='.pak':
             label=path.relative_to(root).as_posix()
@@ -76,14 +78,17 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
             try:reason=pak_protection_reason(path)
             except OSError:reason=None # let the ordinary reader report the error
             if reason:
-                unsupported.append({'file':label,'reason':reason});continue
+                if reason.startswith('signed PAK') and archive_key is not None:
+                    read_only[path]=reason
+                else:
+                    unsupported.append({'file':label,'reason':reason});continue
         eligible.append(path)
     jobs=eligible
     jobs.extend(iostore_dirs)
     counts={ext:sum(p.suffix.lower()==ext for p in assets) for ext in {'.pak','.dds','.utoc','.ucas','.uasset','.ubulk','.uexp','.uptnl'}}
     report={'source':str(root),'output':None,'profile':profile,'max_size':max_size,
             'dry_run':out is None,'workers':workers,'counts':counts,'packages':[],'loose':[],
-            'iostore':[],'iostore_jobs':[],'cooked':[],'failed':[],'ignored':ignored,'unsupported':unsupported,'changed':0,'payload_saved_bytes':0,'patches':0,
+            'read_only':[],'read_only_candidate_bytes':0,'usmap_selected':bool(mapping),'oodle_selected':bool(codec),'iostore':[],'iostore_jobs':[],'cooked':[],'failed':[],'ignored':ignored,'unsupported':unsupported,'changed':0,'payload_saved_bytes':0,'patches':0,
             'cooked_in_pak':0,'cancelled':False}
     if out:
         out.mkdir(parents=True,exist_ok=True)
@@ -95,7 +100,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
     for reason in sorted({row['reason'] for row in unsupported}):
         count=sum(row['reason']==reason for row in unsupported)
         event(type='detail',message=f'{count} PAK: {reason}')
-    if unsupported and not counts['.utoc']:
+    if (unsupported or read_only) and not counts['.utoc']:
         event(type='detail',message='No IoStore TOC detected. An AES key does not replace a valid archive signature or missing TOC.')
     for toc in (p for p in assets if p.suffix.lower()=='.utoc'):
         if stopped():break
@@ -106,7 +111,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
         event(type='detail',message='IoStore detected; enable the experimental adapter in settings.')
     if counts['.uasset'] and not cooked_tools:
         event(type='detail',message='Cooked assets detected; configure UE4-DDS-Tools to enable legacy texture support.')
-    backend=adapter or (Repak(repak,archive_key=archive_key) if shutil.which(repak) else None)
+    backend=adapter or (Repak(repak,archive_key=archive_key,oodle=codec) if shutil.which(repak) else None)
     for i,path in enumerate(jobs):
         if stopped():break
         rel=path.relative_to(root);label=str(rel)
@@ -115,7 +120,7 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
             if path in iostore_dirs:
                 from iostore import Retoc,optimize_iostore
                 dest=session/'iostore-patches'/rel/'NeuroVRAM-patch' if session else None
-                row=optimize_iostore(path,dest,retoc=iostore_adapter or Retoc(retoc,archive_key=archive_key),cooked_tools=cooked_tools,
+                row=optimize_iostore(path,dest,retoc=iostore_adapter or Retoc(retoc,archive_key=archive_key,oodle=codec),cooked_tools=cooked_tools,
                     version=ue_version,asset_filter=asset_filter,profile=profile,max_size=max_size,
                     progress=lambda msg:event(type='detail',message=msg),cancel=stopped,workers=workers,adaptive=adaptive,advanced=advanced,allow_cooked_bc1=allow_cooked_bc1)
                 report['iostore_jobs'].append(row)
@@ -123,16 +128,59 @@ def run_game(source,output=None,*,profile='balanced',max_size=2048,allow_bc1=Fal
                 report['payload_saved_bytes']+=row['payload_saved_bytes']
                 report['patches']+=int(row['verified'])
             elif path.suffix.lower()=='.pak':
-                if backend is None:raise ValueError('repak not found; install it or select the executable')
-                dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session else None
-                row=optimize_archive(path,dest,adapter=backend,profile=profile,max_size=max_size,allow_bc1=allow_bc1,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive,advanced=advanced,
-                    progress=lambda message:event(type='detail',message=message),cancel=stopped,cooked_tools=cooked_tools,workers=workers,target_saved_bytes=target_saved_bytes)
-                report['packages'].append(row)
-                report['cooked_in_pak']+=row['cooked_entries']
-                report['changed']+=len(row['changed'])
-                report['payload_saved_bytes']+=row['potential_gpu_payload_saved_bytes']
-                report['patches']+=int(row['verified'])
-                event(type='detail',message=f"{label}: {row['dds_entries']} DDS, {row['cooked_entries']} cooked, {len(row['changed'])} changed")
+                from cue_reader import fallback,pak_layout
+                layout=pak_layout(path)
+                readonly=path in read_only or layout=='wukong'
+                selected=backend
+                def analyze(reader,read_only):
+                    dest=session/'patches'/rel.parent/(rel.stem+'_NeuroVRAM_P.pak') if session and not read_only else None
+                    parser=cooked_tools
+                    if layout=='wukong' and not parser:
+                        # Wukong-specific profile is only for read-only PAKs;
+                        # try the existing UE5.0 cooked parser, never publish.
+                        from cooked import CookedTools
+                        from toolchain import bundled_cooked
+                        if bundled_cooked():parser=CookedTools(bundled_cooked(),'5.0')
+                    return optimize_archive(path,dest,adapter=reader,profile=profile,max_size=max_size,allow_bc1=allow_bc1,allow_cooked_bc1=allow_cooked_bc1,adaptive=adaptive,advanced=advanced,
+                        progress=lambda message:event(type='detail',message=message),cancel=stopped,cooked_tools=parser,workers=workers,target_saved_bytes=target_saved_bytes,analysis_only=read_only)
+                try:
+                    if layout=='wukong':raise ValueError('Wukong-specific footer')
+                    if selected is None:raise ValueError('repak not found')
+                    row=analyze(selected,readonly)
+                    if readonly and any(x.get('extraction_failed') for x in row['skipped']):
+                        if fallback(path,archive_key,usmap=mapping,oodle=codec,ue_version=ue_version):
+                            raise RuntimeError('repak extraction failed; retrying alternate reader')
+                except InterruptedError:raise
+                except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+                    selected=fallback(path,archive_key,usmap=mapping,oodle=codec,ue_version=ue_version)
+                    if selected is None:
+                        if layout=='wukong':
+                            raise ValueError('Wukong-style PAK footer detected; CUE4Parse reader not bundled in this build') from None
+                        raise
+                    readonly=True
+                    event(type='detail',message=label+': CUE4Parse fallback (read-only)')
+                    row=analyze(selected,True)
+                    if mapping:
+                        # Bounded semantic probe, not speculative serializer input.
+                        candidates=[n for n in selected.entries(path,'../../../') if n.lower().endswith('.uasset') and '/t_' in n.lower()][:8]
+                        row['cue_export_types']=[]
+                        for name in candidates:
+                            if stopped():raise InterruptedError('cancelled')
+                            try:meta={'types':selected.types(path,name)}
+                            except (ValueError,OSError,RuntimeError):meta={'error':'CUE4Parse metadata unavailable'}
+                            row['cue_export_types'].append(dict(file=name,**meta))
+                if readonly:
+                    row['reason']=read_only.get(path,'CUE4Parse alternative reader; no compatible writer verified')
+                    report['read_only'].append(row)
+                    report['read_only_candidate_bytes']+=row['potential_gpu_payload_saved_bytes']
+                    event(type='detail',message=f"{label}: read-only; {row['entries']} entries, {row['cooked_entries']} cooked files, {len(row['changed'])} candidates; no patch")
+                else:
+                    report['packages'].append(row)
+                    report['cooked_in_pak']+=row['cooked_entries']
+                    report['changed']+=len(row['changed'])
+                    report['payload_saved_bytes']+=row['potential_gpu_payload_saved_bytes']
+                    report['patches']+=int(row['verified'])
+                    event(type='detail',message=f"{label}: {row['dds_entries']} DDS, {row['cooked_entries']} cooked, {len(row['changed'])} changed")
             elif path.suffix.lower()=='.uasset':
                 from cooked import process_asset,COMPANIONS
                 members={}
@@ -192,6 +240,8 @@ def main():
     p.add_argument('--max-size',type=int,default=2048);p.add_argument('--allow-bc1',action='store_true')
     p.add_argument('--workers',type=int,default=0,help='0 auto; 1–8 parallel PAK texture jobs')
     p.add_argument('--repak')
+    p.add_argument('--usmap',help='explicit local .usmap mapping; otherwise auto-select one')
+    p.add_argument('--oodle',help='authorized Linux x86-64 Oodle shared library')
     p.add_argument('--adaptive',action='store_true',help='experimental semantic mip and binary-alpha optimization')
     p.add_argument('--target-saved-mib',type=int,default=0,help='per-PAK estimated payload savings target; 0=all')
     p.add_argument('--advanced',action='store_true',help='constant collapse and intermediate resize (requires --adaptive; experimental UE5.0 too)')
@@ -209,7 +259,7 @@ def main():
         import getpass
         if a.ask_aes and not sys.stdin.isatty():raise ValueError('Interactive terminal required')
         key=ArchiveKey(getpass.getpass('AES-256: ')) if a.ask_aes else ArchiveKey.project(a.crypto_json) if a.crypto_json else None
-        report=run_game(a.source,a.output,archive_key=key,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers,target_saved_bytes=a.target_saved_mib*1024**2)
+        report=run_game(a.source,a.output,archive_key=key,usmap=a.usmap,oodle=a.oodle,profile=a.profile,max_size=a.max_size,allow_bc1=a.allow_bc1,allow_cooked_bc1=a.allow_cooked_bc1,adaptive=a.adaptive,advanced=a.advanced,repak=a.repak,cooked_tool=a.cooked_tool,ue_version=a.ue_version,retoc=a.retoc,asset_filter=a.asset_filter,workers=a.workers,target_saved_bytes=a.target_saved_mib*1024**2)
     except (OSError,ValueError) as exc:p.exit(1,str(exc)+'\n')
     print(json.dumps(report,indent=2))
     return 2 if report['failed'] or report['unsupported'] else 0

@@ -9,8 +9,8 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.21.2'
-MODULES=('shared_cooked.py','bc7.py','lighting.py','universal.py','archive_key.py','cpu.py','diskcache.py','advanced.py','coverage_opt.py','multi_dds.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
+VERSION='0.22.0'
+MODULES=('shared_cooked.py','bc7.py','lighting.py','universal.py','archive_key.py','cue_reader.py','cpu.py','diskcache.py','advanced.py','coverage_opt.py','multi_dds.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))
 
@@ -82,6 +82,15 @@ def build(destination):
             run([str(bindir/binary),'--help'],stdout=subprocess.DEVNULL)
             records[project]=copy_notices(manifest,license_dir/project)
         (license_dir/'cargo-dependencies.json').write_text(json.dumps(records,indent=2)+'\n')
+        cue=os.environ.get('NEUROVRAM_CUE_PUBLISH')
+        if cue:
+            cue=Path(cue)
+            if not (cue/'cue-reader').is_file() or not (cue/'LICENSE-CUE4Parse').is_file():
+                raise ValueError('incomplete CUE4Parse publish directory')
+            shutil.copytree(cue,bindir/'cue4parse')
+            launcher=bindir/'cue-reader'
+            launcher.write_text('#!/bin/sh\nexec "$(dirname "$0")/cue4parse/cue-reader" "$@"\n')
+            launcher.chmod(0o755)
         stage.rename(destination)
     return destination
 

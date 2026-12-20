@@ -26,8 +26,9 @@ def safe_entry(name):
     return PurePosixPath(name)
 
 class Repak:
-    def __init__(self, executable=None, timeout=300,*,archive_key=None):
+    def __init__(self, executable=None, timeout=300,*,archive_key=None,oodle=None):
         self.archive_key=archive_key
+        self.oodle=oodle
         from toolchain import resolve_binary
         self.executable=resolve_binary('repak',executable)
         self.timeout=timeout
@@ -41,9 +42,11 @@ class Repak:
         secret=self.archive_key.pipe() if self.archive_key is not None and args[0] not in {'pack','to-zen'} else None
         flags=['--aes-stdin'] if secret else []
         from archive_key import LIMITED_EXEC
+        env=os.environ.copy()
+        if self.oodle:env['NEUROVRAM_OODLE_LIBRARY']=str(self.oodle)
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
             completed=subprocess.run([sys.executable,'-c',LIMITED_EXEC,str(cap),self.executable,*flags,*map(str,args)],input=secret,
-                stdout=stdout,stderr=stderr,check=False,timeout=self.timeout)
+                stdout=stdout,stderr=stderr,check=False,timeout=self.timeout,env=env)
             if completed.returncode!=0:
                 if secret:raise RuntimeError('repak rejected archive or AES key')
                 stderr.seek(0)
@@ -185,14 +188,14 @@ def pak_protection_reason(source):
     source=Path(source)
     names={p.name.casefold() for p in source.parent.iterdir()}
     stem=source.stem.casefold()
-    if stem+'.sig' in names or source.name.casefold()+'.sig' in names:
-        return 'signed PAK (.sig sidecar); signature verification/repacking unsupported'
     if stem+'.utoc' in names or stem+'.ucas' in names:
         return 'IoStore-associated PAK; use the IoStore container adapter'
+    if stem+'.sig' in names or source.name.casefold()+'.sig' in names:
+        return 'signed PAK (.sig sidecar); signature verification/repacking unsupported'
     return None
 
 
-def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0,target_saved_bytes=0):
+def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_size=2048,allow_bc1=False,allow_cooked_bc1=False,adaptive=False,advanced=False,progress=None,cancel=None,cooked_tools=None,asset_filter=None,workers=0,target_saved_bytes=0,analysis_only=False):
     from neurovram import choose
     source=Path(source)
     if source.is_symlink() or not source.is_file() or source.suffix.lower()!='.pak':
@@ -202,7 +205,11 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     forbid_source(source.parent)
     # Signed or potentially paired cooked package sets are not safe patch targets.
     reason=pak_protection_reason(source)
-    if reason:raise ValueError(reason)
+    if reason and (not analysis_only or not reason.startswith('signed PAK')):raise ValueError(reason)
+    if output is not None:
+        from cue_reader import pak_layout
+        if pak_layout(source)=='wukong':raise ValueError('Wukong-style PAK writer is unverified')
+    if analysis_only and output is not None:raise ValueError('read-only analysis cannot produce a patch')
     output=Path(output).absolute() if output else None
     if output:
         if output.suffix.lower()!='.pak' or output.exists() or output.is_symlink():
@@ -210,7 +217,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
         if output.resolve().is_relative_to(source.parent):
             raise ValueError('output must be outside the source PAK directory')
     if not isinstance(target_saved_bytes,int) or target_saved_bytes<0:raise ValueError('invalid target savings')
-    workers=worker_count(workers)
+    workers=worker_count(min(workers or 2,2) if analysis_only else workers)
     stop=threading.Event()
     def stopped():return stop.is_set() or bool(cancel and cancel())
     def check_cancel():
@@ -224,7 +231,7 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
     report={'source':str(source),'mount':mount,'version':version,
             'entries':len(names),'workers':workers,'dds_entries':0,'cooked_entries':0,'cooked_attempted':0,'cooked_verified':0,
             'changed':[],'unchanged':[],'skipped':[],'potential_gpu_payload_saved_bytes':0,
-            'output':None,'verified':False,'target_saved_bytes':target_saved_bytes}
+            'output':None,'verified':False,'target_saved_bytes':target_saved_bytes,'analysis_only':analysis_only}
     with tempfile.TemporaryDirectory(prefix='neurovram-pak-') as tmp:
         staging=Path(tmp)/'staging';staging.mkdir()
         hashes={}
@@ -271,6 +278,13 @@ def optimize_archive(source,output=None,*,adapter=None,profile='balanced',max_si
                 return 'skipped',{'file':name,'reason':str(exc)},{}
             if replacement is None:return ('unchanged' if 'before_bytes' in row else 'skipped'),row,{}
             return 'changed',row,{members[ext]:data for ext,data in replacement.items()}
+        if analysis_only:
+            evaluate_entry=evaluate
+            def evaluate(job):
+                try:return evaluate_entry(job)
+                except InterruptedError:raise
+                except (ValueError,OSError,RuntimeError,NotImplementedError,subprocess.SubprocessError) as exc:
+                    return 'skipped',{'file':job[0],'reason':str(exc),'extraction_failed':True},{}
         # Workers never publish files or mutate the report. The coordinator
         # preserves input order, validates and stages only completed groups.
         # PAK indexes do not expose decoded sizes through the list adapter.

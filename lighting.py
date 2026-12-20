@@ -30,3 +30,24 @@ def assess_mip(d):
     elif _strict(a,up,'packed','maximum') is None:reason='packed quality'
     else:reason='needs atlas validation'
     return dict(result,reason=reason)
+
+
+def atlas_preflight(d):
+    """Estimate exact format opportunities without changing atlas UV or padding.
+
+    Full decoded mip equality includes every visible border texel. Hidden
+    block padding, baked-lighting shader semantics and chart UVs are not
+    reconstructible here, so no atlas rewrite is authorized.
+    """
+    result=assess_mip(d)
+    result.update(uv_padding_verified=False,exact_format_candidate_bytes=0)
+    if d.fmt!=77 or d.alpha_mode in {2,4}:return result
+    from quality import bc3_color_blocks
+    from dds import parse
+    for i,payload in enumerate(d.levels):
+        a=decode(d,i)
+        if a.getchannel('A').getextrema()!=(255,255):return result
+        b=decode(parse(d.build(drop=i,fmt=71,levels=[bc3_color_blocks(payload)])))
+        if a.tobytes()!=b.tobytes():return result
+    result['exact_format_candidate_bytes']=d.payload_bytes//2
+    return result

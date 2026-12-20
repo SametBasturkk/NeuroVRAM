@@ -46,11 +46,15 @@ def process_shared(name,files,tools,asset,export,edit,verify,exported,row,check,
             m=records[p.name]
             blob=p.read_bytes()
             expected_dds[p.name]=digest(blob)
-            decision=dict(export=p.name,texture_class=m['class'],format=m['format'])
+            decision=dict(export=p.name,texture_class=m['class'],format=m['format'],bulk=m.get('bulk',[]))
             try:d=parse(blob,view=True)
             except ValueError:
                 row['export_decisions'].append(dict(decision,reason='unsupported DDS layout'));continue
             before+=d.payload_bytes;after+=d.payload_bytes
+            if m['class'] in {'LightMapTexture2D','ShadowMapTexture2D'}:
+                from lighting import atlas_preflight
+                decision['atlas_preflight']=atlas_preflight(d) if max(d.width,d.height)<=2048 else {'reason':'atlas size cap'}
+                decision['atlas_preflight']['uv_padding_verified']=False
             if not allow or m['class']!='Texture2D':
                 row['export_decisions'].append(dict(decision,reason='protected atlas or retarget disabled'));continue
             trial=exact_candidate(blob,m['targets'])

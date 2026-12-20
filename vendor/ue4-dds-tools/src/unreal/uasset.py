@@ -34,7 +34,7 @@ class Uasset:
     TAG_SWAPPED = b"\x9E\x2A\x83\xC1"  # for big endian files
     TAG_UCAS = b"\x00\x00\x00\x00"  # ucas assets don't have tag and file version.
 
-    def __init__(self, file_path: str, version: str = "ff7r", verbose=False):
+    def __init__(self, file_path: str, version: str = "ff7r", verbose=False, metadata_only=False):
         if not os.path.isfile(file_path):
             raise RuntimeError(f"Not File. ({file_path})")
 
@@ -62,9 +62,10 @@ class Uasset:
         self.has_end_tag = True
         self.neurovram_legacy_padding = b""
         ar = ArchiveRead(open(uasset_file, "rb"), context=self.get_ar_context())
-        self.serialize(ar)
-        ar.close()
-        self.read_export_objects(verbose=verbose)
+        self.metadata_only=metadata_only
+        try:self.serialize(ar)
+        finally:ar.close()
+        if not metadata_only:self.read_export_objects(verbose=verbose)
 
     def get_ar_context(self):
         context = {
@@ -130,6 +131,8 @@ class Uasset:
             if self.version not in ["4.15", "4.14"]:
                 self.header.depends_offset = ar.tell()
 
+        if ar.is_reading and getattr(self,"metadata_only",False):
+            return
         if ar.is_ucas:
             self.header.serialize_others(ar)
         else:
@@ -251,6 +254,7 @@ class Uasset:
         self.close_all_io(rb=False)
 
     def save(self, file: str, valid=False):
+        if getattr(self,"metadata_only",False):raise RuntimeError("Metadata-only asset cannot be saved")
         folder = os.path.dirname(file)
         if folder not in [".", ""] and not os.path.exists(folder):
             mkdir(folder)

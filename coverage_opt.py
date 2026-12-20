@@ -9,7 +9,7 @@ from PIL import Image
 from dds import RAW, SRGB, BLOCK, size, parse
 from quality import decode, measure, semantic_measure, alpha_kind, encode_bc1
 from advanced import encode, resize_opaque, residual_resize
-from cpu import encode_bcn, encode_hq, resample_hq, encode_extra
+from cpu import encode_bcn, encode_hq, resample_hq, encode_extra, encode_icbc
 from io import BytesIO
 
 # These resources may carry non-texture-data semantics; never broaden them.
@@ -206,6 +206,16 @@ def candidates(original, reference, name, max_size, profile, current_bytes, max_
                             if mixed is not None:
                                 ok,top=evaluate(mixed)
                                 if ok:payload=mixed
+                if not ok and not classic and fmt in {71,72} and max(dim)<=1024 and x*y>=w*h*.75:
+                    icbc=encode_icbc(im,fmt)
+                    if icbc is not None:
+                        ok,top=evaluate(icbc)
+                        if ok:payload=icbc
+                        else:
+                            mixed=mix_blocks(original,im,payload,icbc)
+                            if mixed is not None:
+                                ok,top=evaluate(mixed)
+                                if ok:payload=mixed
                 # Try additional filters for difficult detail. Keep alpha
                 # and all existing metrics; cap work on large surfaces.
                 if not ok and not classic and alpha.getextrema()[0]==alpha.getextrema()[1] and max(dim)<=2048 and x*y>=w*h*.75:
@@ -326,6 +336,11 @@ def exact_raw(original,name,current_bytes,*,bounded=False):
                 if hq is not None:
                     restored=verify(hq)
                     if restored is not None:payload=hq
+            if restored is None:
+                icbc=encode_icbc(ref,target)
+                if icbc is not None:
+                    restored=verify(icbc)
+                    if restored is not None:payload=icbc
             if restored is None:break
             if i==0:top=measure(ref,restored,exact_alpha=True)
             payloads.append(payload)

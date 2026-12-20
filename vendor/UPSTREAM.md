@@ -51,3 +51,7 @@ v0.17 adds guarded BGRA8 to BC7 retargeting.
 
 - ConvectionKernels (MIT, including DirectXTex portions), https://github.com/elasota/ConvectionKernels/tree/350416daa4e98f1c17ffc273b134d0120a2ef230 (unmodified selected single-file build sources).
 - Basis Universal BC7E scalar (Apache-2.0), https://github.com/BinomialLLC/basis_universal/tree/c9891ef68870d5e9e46b4ba73a9d7be960e2a019 (unmodified standalone encoder pair).
+
+- ICBC (MIT), https://github.com/castano/icbc/tree/f06e053377feaaa1fe6d433459f625622f8081d9 (unmodified header, baseline SIMD).
+- FLIP (BSD-3-Clause), https://github.com/NVlabs/flip/tree/6540b718977062a930874cd054e82b866a2e8a70 (unmodified CPU header).
+- Paksmith (MIT), https://github.com/r6e/paksmith/tree/e757041fcb109ac24404fe1fb13b4b0d17d7cb5f (virtual texture header/dispatch reference; independent bounded read-only Python implementation, no Rust integration).

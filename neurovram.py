@@ -275,6 +275,13 @@ def choose(data, name, max_size=2048, profile='balanced', allow_bc1=False, *, ma
             if output==data and classic is not True:
                 output,row=refine(data,name,row,allow_bc1,max_size,max_drop,classic)
             row.update(audit(parse(data,view=True),name))
+        if output!=data and not classic and policy[3] and not any(policy[i] for i in (0,1,2,4,5)):
+            from cpu import flip_error
+            before=parse(data,view=True);after=parse(output,view=True)
+            if max(before.width,before.height)<=1024:
+                from dds import SRGB
+                report=flip_error(decode(before),decode(after),srgb=before.fmt in SRGB)
+                if report is not None:row.setdefault('metrics',{}).update(report)
         diskcache.put(persistent_key,row,None if output==data else {'dds':output})
     stored=None if output==data else output
     weight=(len(stored) if stored is not None else 0)+2048

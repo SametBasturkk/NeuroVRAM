@@ -1,5 +1,6 @@
 """Optional integration with UE4-DDS-Tools (legacy cooked assets, UE4/5.0–5.4)."""
 import os
+import json
 import hashlib
 from pathlib import Path
 import re
@@ -51,7 +52,14 @@ class CookedTools:
                 log.seek(0,os.SEEK_END);size=log.tell();log.seek(max(0,size-2000))
                 message=log.read().decode(errors='replace').strip()
                 if 'Virtual Textures are not supported' in message or 'bIsVirtual should be false' in message:
-                    raise VirtualTextureError('virtual texture tile/page-table layout unsupported; preserved')
+                    exc=VirtualTextureError('virtual texture tile/page-table layout unsupported; preserved')
+                    log.seek(0)
+                    # bounded diagnostic data; the serializer never writes VT.
+                    match=re.search(rb'NEUROVRAM_VT (\{[^\r\n]{1,2048}\})',log.read(65536))
+                    if match:
+                        try:exc.metadata=json.loads(match[1])
+                        except ValueError:pass
+                    raise exc
                 raise ValueError(f'UE4-DDS-Tools {mode} failed: '+message)
 
             if mode=='export':
@@ -92,7 +100,7 @@ def _process_asset(name,files,tools,*,profile='balanced',max_size=2048,cancel=No
             asset_class=tools.export(asset,export)
         except VirtualTextureError as exc:
             return None,dict(file=name,reason=str(exc),resource_type='virtual-texture',
-                             input_bytes=sum(map(len,files.values())),tiles_modified=0)
+                             input_bytes=sum(map(len,files.values())),tiles_modified=0,virtual_metadata=getattr(exc,"metadata",None))
         check()
         exported=list(export.glob('*.dds'))
         if not exported:return None,{'file':name,'reason':'not a supported texture asset','asset_class':asset_class or 'unknown'}

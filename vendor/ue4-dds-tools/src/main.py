@@ -382,6 +382,9 @@ def export(folder, file, args, texture_file=None):
         classes=[e.class_name for e in asset.exports if e.is_texture()]
         with open(os.path.join(new_dir,"neurovram-inventory.json"),"w",encoding="utf-8") as f:
             json.dump([{"index":i,"class":c,"format":t.pixel_format if not t.is_empty() else None,
+                        "bulk":[{"type":m.data_resource.get_type_str(),"flags":int(m.data_resource.bulk_flags),
+                                 "offset":m.data_resource.offset,"bytes":m.get_data_size(),
+                                 "extent":[m.width,m.height,m.depth]} for m in t.mipmaps] if not t.is_empty() else [],
                         "empty":t.is_empty(),"targets":[n for n in ("PF_DXT1","PF_BC7") if n in {str(v) for v in asset.name_list}]} for i,(c,t) in enumerate(zip(classes,textures))],f)
     if args.export_as != "dds":
         texconv = Texconv()

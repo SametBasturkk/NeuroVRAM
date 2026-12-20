@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
-VERSION='0.20.0'
+VERSION='0.21.0'
 MODULES=('shared_cooked.py','bc7.py','lighting.py','universal.py','archive_key.py','cpu.py','diskcache.py','advanced.py','coverage_opt.py','multi_dds.py','budget.py','batch.py','cooked.py','dds.py','gui.py','iostore.py','neurovram.py',
          'pak.py','quality.py','toolchain.py','ue5.py','launch.sh','README.md','requirements.txt')
 PROJECTS=(('repak','repak_cli','repak'),('retoc','retoc_cli','retoc'))
@@ -52,14 +52,17 @@ def build(destination):
         shutil.copy2(native,bindir/'libneurovram_cpu.so')
         hq=native.with_name('libneurovram_encoder.so')
         upstream=ROOT/'vendor/bc7enc_rdo'
+        avx=Path(work)/'icbc-avx2.o'
+        run([os.environ.get('CXX','c++'),'-std=c++17','-O3','-DNDEBUG','-fPIC','-mavx2','-mfma','-mbmi2','-c',str(ROOT/'native/icbc_avx2.cpp'),'-o',str(avx)])
         run([os.environ.get('CXX','c++'),'-std=c++17','-O3','-DNDEBUG','-fPIC','-shared','-pthread','-DCVTT_SINGLE_FILE','-DRGBCX_USE_SMALLER_TABLES=1',
-             str(ROOT/'native/encoder.cpp'),str(ROOT/'native/resample.cpp'),str(ROOT/'native/extra.cpp'),str(upstream/'rgbcx.cpp'),str(upstream/'bc7enc.cpp'),str(ROOT/'vendor/cvtt/ConvectionKernels_SingleFile.cpp'),str(ROOT/'vendor/basis_bc7e/basisu_bc7e_scalar.cpp'),'-o',str(hq)])
+             str(ROOT/'native/encoder.cpp'),str(ROOT/'native/resample.cpp'),str(ROOT/'native/extra.cpp'),str(ROOT/'native/icbc.cpp'),str(avx),str(ROOT/'native/flip.cpp'),str(upstream/'rgbcx.cpp'),str(upstream/'bc7enc.cpp'),str(ROOT/'vendor/cvtt/ConvectionKernels_SingleFile.cpp'),str(ROOT/'vendor/basis_bc7e/basisu_bc7e_scalar.cpp'),'-o',str(hq)])
         shutil.copy2(hq,bindir/hq.name)
         source=stage/'vendor';source.mkdir()
         shutil.copytree(upstream,source/'bc7enc_rdo')
         shutil.copytree(ROOT/'vendor/stb',source/'stb')
-        for codec in ('cvtt','basis_bc7e'):shutil.copytree(ROOT/'vendor'/codec,source/codec)
+        for codec in ('cvtt','basis_bc7e','icbc','flip','paksmith'):shutil.copytree(ROOT/'vendor'/codec,source/codec)
         for p in MODULES:shutil.copy2(ROOT/p,stage/p)
+        (stage/'scripts').mkdir();shutil.copy2(ROOT/'scripts/audit_metadata.py',stage/'scripts/audit_metadata.py')
         shutil.copytree(ROOT/'docs',stage/'docs')
         shutil.copy2(ROOT/'vendor/UPSTREAM.md',source/'UPSTREAM.md')
         shutil.copytree(ROOT/'vendor/ue4-dds-tools',source/'ue4-dds-tools',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))

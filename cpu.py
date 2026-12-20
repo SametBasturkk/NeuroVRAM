@@ -125,3 +125,36 @@ def encode_extra(image,fmt,*,backend=0):
     if fn(a.ctypes.data,w,h,fmt,backend,out.ctypes.data,out.nbytes):
         raise ValueError('extra BCn encoder failed')
     return out.tobytes()
+
+
+def encode_icbc(image,fmt):
+    """Bounded ICBC candidate; BC1 requires opaque input."""
+    if _hq is None or not hasattr(_hq,'nv_encode_icbc'):return None
+    from dds import size
+    fmt={72:71,78:77}.get(fmt,fmt)
+    w,h=image.size
+    if fmt!=71 or not (1<=w<=1024 and 1<=h<=1024):return None
+    if image.convert('RGBA').getchannel('A').getextrema()!=(255,255):return None
+    a=np.ascontiguousarray(np.asarray(image.convert('RGBA'),dtype=np.uint8))
+    out=np.empty(size(w,h,fmt),dtype=np.uint8)
+    fn=_hq.nv_encode_icbc
+    fn.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_uint,ctypes.c_void_p,ctypes.c_size_t]
+    fn.restype=ctypes.c_int
+    return out.tobytes() if fn(a.ctypes.data,w,h,fmt,out.ctypes.data,out.nbytes)==0 else None
+
+
+def flip_error(reference,candidate,*,srgb=True):
+    """Supplemental CPU LDR metric; no change to existing quality gates."""
+    if _hq is None or not hasattr(_hq,'nv_flip'):return None
+    from PIL import Image
+    w,h=reference.size
+    if not (1<=w<=1024 and 1<=h<=1024):return None
+    if candidate.size!=reference.size:candidate=candidate.resize(reference.size,Image.Resampling.BILINEAR)
+    a=np.ascontiguousarray(np.asarray(reference.convert('RGBA'),dtype=np.uint8))
+    b=np.ascontiguousarray(np.asarray(candidate.convert('RGBA'),dtype=np.uint8))
+    mean=ctypes.c_float();peak=ctypes.c_float()
+    fn=_hq.nv_flip
+    fn.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_uint,ctypes.c_uint,ctypes.c_int,ctypes.POINTER(ctypes.c_float),ctypes.POINTER(ctypes.c_float)]
+    fn.restype=ctypes.c_int
+    if fn(a.ctypes.data,b.ctypes.data,w,h,int(srgb),ctypes.byref(mean),ctypes.byref(peak)):return None
+    return {'flip_mean':mean.value,'flip_max':peak.value}
